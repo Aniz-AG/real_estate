@@ -59,6 +59,7 @@ export default function AdminTestimonials() {
         } else {
             fetchTestimonials();
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
     }, [isAuthenticated, user, router, mounted]);
 
     const showToast = (message, type = 'success') => {

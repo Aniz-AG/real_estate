@@ -830,6 +830,7 @@ export default function BrowseProperty() {
     if (isFirstLoad || queryChanged) {
       shouldSearchOnFilterChange.current = true;
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [router.isReady, router.query]);
 
   // Trigger search after filters are applied from URL or when filters change
@@ -838,6 +839,7 @@ export default function BrowseProperty() {
       shouldSearchOnFilterChange.current = false;
       handleSearch(1);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters]);
 
   // Listen for selectedCity changes from Redux (header dropdown)
@@ -869,6 +871,7 @@ export default function BrowseProperty() {
       prevCitiesRef.current = filters.cities;
       handleSearch(1);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters.cities]);
 
   // Sort order should apply immediately, like changing the city does
@@ -878,6 +881,7 @@ export default function BrowseProperty() {
       return;
     }
     handleSearch(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [sortBy]);
 
   // Buy/Rent is a primary top-bar toggle — apply immediately, like city
@@ -887,6 +891,7 @@ export default function BrowseProperty() {
       return;
     }
     handleSearch(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters.usageType]);
 
   useEffect(() => {

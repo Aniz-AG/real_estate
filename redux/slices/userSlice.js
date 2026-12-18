@@ -48,10 +48,10 @@ export const verifyOtp = createAsyncThunk(
     async ({ phone, otp }, { rejectWithValue }) => {
         try {
             const { data } = await axios.post(`${API_URL}/auth/verify-otp`, { phone, otp });
-            if (data.token) {
-                localStorage.setItem('token', data.token);
-                axios.defaults.headers.common['Authorization'] = `Bearer ${data.token}`;
-            }
+            // Session lives in the HTTP-only cookie set by the server; the token is
+            // deliberately not stored in JS-readable storage. Clear any legacy copy.
+            localStorage.removeItem('token');
+            delete axios.defaults.headers.common['Authorization'];
             return data.user;
         } catch (error) {
             return rejectWithValue(error.response?.data?.message || 'OTP verification failed');

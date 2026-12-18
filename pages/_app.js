@@ -37,7 +37,7 @@ function AuthWrapper({ children }) {
                 await dispatch(getMyProfile()).unwrap();
             } catch (error) {
                 // User is not logged in, that's fine
-                console.log('No existing session found');
+                // not logged in — expected
             } finally {
                 setIsCheckingAuth(false);
             }
@@ -50,31 +50,20 @@ function AuthWrapper({ children }) {
         if (isCheckingAuth) return;
         if (typeof window === 'undefined') return;
 
-        const storedCity = localStorage.getItem('selectedCity');
-        // Distinguishes a city the user actually chose (or that geolocation
-        // actually detected) from the synchronous 'Jaipur' placeholder written
-        // below — without this, the very first visit permanently "locks in"
-        // Jaipur in localStorage and geolocation never gets a chance to run
-        // again on later visits, even after the user grants permission.
-        // Also treat a bare stored 'Jaipur' with no flag either way as
-        // unconfirmed — that's exactly what browsers stuck on the old,
-        // pre-fix logic have cached, so this lets them self-heal with one
-        // more geolocation attempt instead of staying stuck forever.
-        const isUnconfirmedFallback =
-            localStorage.getItem('cityIsAutoFallback') === 'true' || storedCity === 'Jaipur';
-        const hasConfirmedCity = storedCity && !isUnconfirmedFallback;
-
-        const preferredCity = storedCity || user?.city || 'Jaipur';
-        dispatch(setSelectedCity(preferredCity));
-
-        if (!storedCity) {
-            localStorage.setItem('selectedCity', preferredCity);
-            localStorage.setItem('cityIsAutoFallback', 'true');
+        // Legacy: older builds wrote 'Jaipur' as a placeholder and flagged it
+        // with cityIsAutoFallback. Drop that placeholder so it can't pose as a choice.
+        if (localStorage.getItem('cityIsAutoFallback') === 'true') {
+            localStorage.removeItem('selectedCity');
         }
+        localStorage.removeItem('cityIsAutoFallback');
 
-        // Try to detect the visitor's real city via geolocation whenever we
-        // don't yet have a confirmed (user-picked or previously-detected) city.
-        if (!hasConfirmedCity && !user?.city && navigator.geolocation) {
+        const storedCity = localStorage.getItem('selectedCity');
+        const preferredCity = storedCity || user?.city || '';
+        if (preferredCity) dispatch(setSelectedCity(preferredCity));
+
+        // No saved/profile city: try to detect one from the visitor's location.
+        // If that fails the city stays unset and the UI asks the user to pick.
+        if (!preferredCity && navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
                 async (position) => {
                     try {
@@ -98,17 +87,13 @@ function AuthWrapper({ children }) {
                         if (match) {
                             dispatch(setSelectedCity(match.name));
                             localStorage.setItem('selectedCity', match.name);
-                            localStorage.removeItem('cityIsAutoFallback');
                         }
                     } catch (error) {
-                        // Silently keep the 'Jaipur' fallback if reverse geocoding fails —
-                        // cityIsAutoFallback stays set, so this is retried next visit.
+                        // Detection is best-effort; the user can pick a city manually.
                     }
                 },
                 () => {
-                    // Permission denied or unavailable — keep the 'Jaipur' fallback.
-                    // cityIsAutoFallback stays set, so this is retried next visit
-                    // (e.g. once the user grants location permission).
+                    // Permission denied or unavailable — user can pick a city manually.
                 },
                 { timeout: 8000 },
             );

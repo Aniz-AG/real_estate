@@ -1,6 +1,7 @@
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
 import { OTP } from '@/models/otpModel';
+import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -21,6 +22,14 @@ const sendOtp = async (req, res) => {
                 success: false,
                 message: 'Phone number is required',
             });
+        }
+
+        const ip = getClientIp(req);
+        if (
+            !rateLimit(`send-otp:ip:${ip}`, { limit: 10, windowMs: 10 * 60 * 1000 }) ||
+            !rateLimit(`send-otp:phone:${phone}`, { limit: 3, windowMs: 10 * 60 * 1000 })
+        ) {
+            return tooMany(res, 'Too many OTP requests. Please try again in a few minutes.');
         }
 
         const user = await User.findOne({ phone });

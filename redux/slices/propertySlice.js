@@ -91,7 +91,7 @@ const propertySlice = createSlice({
     initialState: {
         properties: [],
         cityProperties: [],
-        selectedCity: 'Jaipur',
+        selectedCity: '', // '' = no city chosen/detected yet
         currentProperty: null,
         loading: false,
         cityLoading: false,

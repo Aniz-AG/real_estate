@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import Slider from "react-slick";
+import { formatUsage } from "@/lib/utils";
 
 // Animation variants
 const fadeInUp = {
@@ -1031,19 +1032,27 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-2xl md:text-3xl font-bold text-gray-800">
-                Properties in{" "}
-                <span className="text-[#C4302B]">{selectedCity}</span>
+                {selectedCity ? (
+                  <>
+                    Properties in{" "}
+                    <span className="text-[#C4302B]">{selectedCity}</span>
+                  </>
+                ) : (
+                  <>Latest Properties</>
+                )}
               </h2>
               <p className="text-gray-500 mt-1">
-                Explore the best properties in your selected city
+                {selectedCity
+                  ? "Explore the best properties in your selected city"
+                  : "Pick a city from the header to see properties near you"}
               </p>
             </div>
-            <Link href={`/browse?city=${selectedCity}`}>
+            <Link href={selectedCity ? `/browse?city=${encodeURIComponent(selectedCity)}` : "/browse"}>
               <Button
                 variant="outline"
                 className="border-[#C4302B] text-[#C4302B] hover:bg-red-50"
               >
-                View All in {selectedCity}
+                {selectedCity ? `View All in ${selectedCity}` : "Browse All"}
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
@@ -1140,7 +1149,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
           ) : (
             <div className="text-center py-12 text-gray-500">
               <Building2 className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-              <p>No properties found in {selectedCity}</p>
+              <p>{selectedCity ? `No properties found in ${selectedCity}` : "No properties to show yet"}</p>
             </div>
           )}
         </div>
@@ -1498,7 +1507,7 @@ function PropertyCard({ property, index = 0 }) {
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <div className="absolute top-3 right-3">
             <span className="bg-[#C4302B] text-white px-3 py-1 rounded-full text-sm font-medium shadow-lg">
-              For {property.usage_type}
+              {formatUsage(property.usage_type)}
             </span>
           </div>
           <div className="absolute bottom-3 left-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">

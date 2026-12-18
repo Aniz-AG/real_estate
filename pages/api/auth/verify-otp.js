@@ -3,6 +3,7 @@ import { User } from '@/models/userModel';
 import { OTP } from '@/models/otpModel';
 import { asyncHandler, generateToken } from '@/lib/helpers';
 import * as cookie from 'cookie';
+import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -21,6 +22,14 @@ const verifyOtp = asyncHandler(async (req, res) => {
             success: false,
             message: 'Phone and OTP are required',
         });
+    }
+
+    // Brute-force guard: a 6-digit OTP must not be guessable within its 5-minute life
+    if (
+        !rateLimit(`verify-otp:phone:${phone}`, { limit: 5, windowMs: 10 * 60 * 1000 }) ||
+        !rateLimit(`verify-otp:ip:${getClientIp(req)}`, { limit: 30, windowMs: 10 * 60 * 1000 })
+    ) {
+        return tooMany(res, 'Too many attempts. Please request a new OTP in a few minutes.');
     }
 
     const otpRecord = await OTP.findOne({ phone });
@@ -68,7 +77,6 @@ const verifyOtp = asyncHandler(async (req, res) => {
     res.status(200).json({
         success: true,
         message: 'Login successful',
-        token,
         user: {
             _id: user._id,
             username: user.username,

@@ -9,14 +9,14 @@ import { Mail, Phone, MapPin, Send, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 const DEFAULT_SETTINGS = {
-  address_line: "123 Real Estate Street",
-  city: "Property City",
+  address_line: "",
+  city: "",
   state: "",
-  pincode: "12345",
-  phone: "+1 (555) 123-4567",
-  email: "info@estatehub.com",
+  pincode: "",
+  phone: "",
+  email: "",
   support_email: "",
-  office_hours: "Monday - Friday: 9:00 AM - 6:00 PM\nSaturday: 10:00 AM - 4:00 PM\nSunday: Closed",
+  office_hours: "",
 };
 
 export default function Contact() {
@@ -178,6 +178,7 @@ export default function Contact() {
             </div>
 
             <div className="space-y-6">
+              {settings.phone && (
               <Card>
                 <CardContent className="p-6">
                   <div className="flex items-start gap-4">
@@ -191,7 +192,9 @@ export default function Contact() {
                   </div>
                 </CardContent>
               </Card>
+              )}
 
+              {settings.email && (
               <Card>
                 <CardContent className="p-6">
                   <div className="flex items-start gap-4">
@@ -210,7 +213,9 @@ export default function Contact() {
                   </div>
                 </CardContent>
               </Card>
+              )}
 
+              {(settings.address_line || settings.city) && (
               <Card>
                 <CardContent className="p-6">
                   <div className="flex items-start gap-4">
@@ -231,8 +236,10 @@ export default function Contact() {
                   </div>
                 </CardContent>
               </Card>
+              )}
             </div>
 
+            {settings.office_hours && (
             <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
               <CardContent className="p-6">
                 <h3 className="font-semibold text-lg mb-2">Office Hours</h3>
@@ -243,6 +250,7 @@ export default function Contact() {
                 </div>
               </CardContent>
             </Card>
+            )}
           </div>
         </div>
       </div>

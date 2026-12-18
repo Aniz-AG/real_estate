@@ -95,6 +95,7 @@ export default function AdminSettings() {
     if (mounted && isAuthenticated && user?.role === "admin") {
       fetchSettings();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [mounted, isAuthenticated, user]);
 
   const fetchSettings = async () => {
