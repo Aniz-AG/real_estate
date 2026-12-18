@@ -499,7 +499,7 @@ function PropertyCard({
                   onClick={(event) => onLikeToggle(event, property._id)}
                   className={`p-2 rounded-full transition-colors ${
                     isLiked
-                      ? "bg-red-50 text-primary"
+                      ? "bg-terracotta-50 text-primary"
                       : "hover:bg-gray-100 text-gray-400"
                   }`}
                   aria-label={
@@ -1075,7 +1075,7 @@ export default function BrowseProperty() {
       onClick={onClick}
       className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${
         selected
-          ? "bg-red-50 border-primary text-primary"
+          ? "bg-terracotta-50 border-primary text-primary"
           : "bg-white border-gray-200 text-gray-700 hover:border-gray-300"
       }`}
     >
@@ -1327,7 +1327,7 @@ export default function BrowseProperty() {
                         onClick={() =>
                           toggleArrayFilter("propertyTypes", option.value)
                         }
-                        className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm hover:bg-gray-50 ${filters.propertyTypes.includes(option.value) ? "bg-red-50 text-primary" : "text-gray-700"}`}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm hover:bg-gray-50 ${filters.propertyTypes.includes(option.value) ? "bg-terracotta-50 text-primary" : "text-gray-700"}`}
                       >
                         <span>{option.label}</span>
                         {filters.propertyTypes.includes(option.value) && (
@@ -1430,7 +1430,7 @@ export default function BrowseProperty() {
                           (budgetTab === "min"
                             ? filters.minPrice
                             : filters.maxPrice) === option.value
-                            ? "bg-red-50 text-primary"
+                            ? "bg-terracotta-50 text-primary"
                             : ""
                         }`}
                       >
@@ -1477,7 +1477,7 @@ export default function BrowseProperty() {
 
             <button
               onClick={() => setMoreFiltersOpen(true)}
-              className="flex items-center gap-2 text-sm font-medium text-primary px-3 py-2 border border-primary rounded-lg hover:bg-red-50"
+              className="flex items-center gap-2 text-sm font-medium text-primary px-3 py-2 border border-primary rounded-lg hover:bg-terracotta-50"
             >
               {getActiveFiltersCount() > 0 && (
                 <span className="bg-primary text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
@@ -1591,13 +1591,13 @@ export default function BrowseProperty() {
                 <div className="flex border-b border-gray-200">
                   <button
                     onClick={() => setActiveTab("properties")}
-                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "properties" ? "text-primary border-b-2 border-primary bg-red-50" : "text-gray-600"}`}
+                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "properties" ? "text-primary border-b-2 border-primary bg-terracotta-50" : "text-gray-600"}`}
                   >
                     Properties ({visibleCount})
                   </button>
                   <button
                     onClick={() => setActiveTab("projects")}
-                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "projects" ? "text-primary border-b-2 border-primary bg-red-50" : "text-gray-600"}`}
+                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "projects" ? "text-primary border-b-2 border-primary bg-terracotta-50" : "text-gray-600"}`}
                   >
                     New Projects
                   </button>
@@ -1618,7 +1618,7 @@ export default function BrowseProperty() {
                       setTimeout(() => handleSearch(1), 100);
                     }}
                     variant="outline"
-                    className="font-bold text-primary border-primary hover:bg-red-50"
+                    className="font-bold text-primary border-primary hover:bg-terracotta-50"
                     size="sm"
                   >
                     Reset
@@ -1884,7 +1884,7 @@ export default function BrowseProperty() {
                       handleClearAll();
                       setTimeout(() => handleSearch(1), 100);
                     }}
-                    className="flex-1 py-2 text-primary font-bold hover:bg-red-50 rounded-lg border border-primary"
+                    className="flex-1 py-2 text-primary font-bold hover:bg-terracotta-50 rounded-lg border border-primary"
                   >
                     Reset All
                   </button>
@@ -2205,7 +2205,7 @@ export default function BrowseProperty() {
                   >
                     <button
                       onClick={() => setActiveTab("projects")}
-                      className={`px-4 py-2 rounded-full text-sm border ${activeTab === "projects" ? "bg-red-50 text-primary border-red-200" : "bg-white text-gray-600 border-gray-200"}`}
+                      className={`px-4 py-2 rounded-full text-sm border ${activeTab === "projects" ? "bg-terracotta-50 text-primary border-terracotta-200" : "bg-white text-gray-600 border-gray-200"}`}
                     >
                       Show New Projects
                     </button>
@@ -2672,7 +2672,7 @@ export default function BrowseProperty() {
                   onClick={() => {
                     handleClearAll();
                   }}
-                  className="flex-1 py-3 text-primary font-bold border border-primary rounded-lg hover:bg-red-50"
+                  className="flex-1 py-3 text-primary font-bold border border-primary rounded-lg hover:bg-terracotta-50"
                 >
                   Reset All
                 </button>
@@ -2895,7 +2895,7 @@ export default function BrowseProperty() {
                     onClick={() => {
                       handleClearAll();
                     }}
-                    className="px-6 py-2 text-primary font-bold hover:bg-red-50 rounded-lg border border-primary"
+                    className="px-6 py-2 text-primary font-bold hover:bg-terracotta-50 rounded-lg border border-primary"
                   >
                     Reset All
                   </button>

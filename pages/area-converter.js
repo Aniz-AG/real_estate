@@ -77,7 +77,7 @@ export default function AreaConverter() {
         className="font-grotesk min-h-screen bg-gradient-to-br from-[#FFF7F4] via-white to-[#F2F2F2]"
       >
         <div className="relative">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(196,48,43,0.15),_transparent_55%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.15),_transparent_55%)]" />
           <div className="absolute inset-0 bg-[linear-gradient(135deg,_rgba(17,24,39,0.06),_transparent_45%)]" />
           <div className="container mx-auto px-4 py-16 relative">
             <div className="max-w-4xl mx-auto">
@@ -102,7 +102,7 @@ export default function AreaConverter() {
             <Card className="border border-gray-200 shadow-xl">
               <CardHeader>
                 <CardTitle className="text-xl font-semibold text-gray-900 flex items-center gap-2">
-                  <Scale className="h-5 w-5 text-[#C4302B]" />
+                  <Scale className="h-5 w-5 text-[#C2491D]" />
                   Convert Area Units
                 </CardTitle>
               </CardHeader>
@@ -117,12 +117,12 @@ export default function AreaConverter() {
                         type="number"
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C4302B]/20"
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C2491D]/20"
                       />
                       <select
                         value={fromUnit}
                         onChange={(e) => setFromUnit(e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C4302B]/20"
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C2491D]/20"
                       >
                         {ALL_UNITS.map((unit) => (
                           <option key={`from-${unit.value}`} value={unit.value}>
@@ -136,7 +136,7 @@ export default function AreaConverter() {
                   <Button
                     variant="outline"
                     onClick={handleSwap}
-                    className="rounded-full h-12 w-12 p-0 border-gray-200 text-gray-700 hover:bg-red-50"
+                    className="rounded-full h-12 w-12 p-0 border-gray-200 text-gray-700 hover:bg-terracotta-50"
                   >
                     <ArrowRightLeft className="h-5 w-5" />
                   </Button>
@@ -152,7 +152,7 @@ export default function AreaConverter() {
                       <select
                         value={toUnit}
                         onChange={(e) => setToUnit(e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C4302B]/20"
+                        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#C2491D]/20"
                       >
                         {ALL_UNITS.map((unit) => (
                           <option key={`to-${unit.value}`} value={unit.value}>

@@ -546,7 +546,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 onClick={() => setActiveTab("buy")}
                 className={`relative pb-2 text-lg font-medium transition-colors ${
                   activeTab === "buy"
-                    ? "text-[#C4302B]"
+                    ? "text-[#C2491D]"
                     : "text-gray-600 hover:text-gray-800"
                 }`}
               >
@@ -554,7 +554,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 {activeTab === "buy" && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C4302B]"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C2491D]"
                   />
                 )}
               </button>
@@ -562,7 +562,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 onClick={() => setActiveTab("new-projects")}
                 className={`relative pb-2 text-lg font-medium transition-colors ${
                   activeTab === "new-projects"
-                    ? "text-[#C4302B]"
+                    ? "text-[#C2491D]"
                     : "text-gray-600 hover:text-gray-800"
                 }`}
               >
@@ -570,7 +570,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 {activeTab === "new-projects" && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C4302B]"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C2491D]"
                   />
                 )}
               </button>
@@ -589,12 +589,12 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                   className="flex items-center gap-2 px-4 py-3 cursor-text rounded-xl md:rounded-full"
                   onClick={() => setShowLocationDropdown(true)}
                 >
-                  <MapPin className="h-5 w-5 text-[#C4302B] flex-shrink-0" />
+                  <MapPin className="h-5 w-5 text-[#C2491D] flex-shrink-0" />
                   <div className="flex items-center gap-2 flex-wrap flex-1">
                     {selectedLocations.map((loc, i) => (
                       <span
                         key={i}
-                        className="inline-flex items-center gap-1 bg-red-50 text-gray-700 px-3 py-1 rounded-full text-sm"
+                        className="inline-flex items-center gap-1 bg-terracotta-50 text-gray-700 px-3 py-1 rounded-full text-sm"
                       >
                         {loc}
                         <button
@@ -602,7 +602,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                             e.stopPropagation();
                             handleRemoveLocation(loc);
                           }}
-                          className="hover:text-[#C4302B]"
+                          className="hover:text-[#C2491D]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -663,8 +663,8 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                             onClick={() => handleAddLocation(city.name)}
                             className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
                               selectedLocations.includes(city.name)
-                                ? "bg-red-50 border-[#C4302B] text-[#C4302B]"
-                                : "border-gray-200 text-gray-600 hover:border-[#C4302B] hover:text-[#C4302B]"
+                                ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
+                                : "border-gray-200 text-gray-600 hover:border-[#C2491D] hover:text-[#C2491D]"
                             }`}
                           >
                             {city.name}
@@ -685,8 +685,8 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                               onClick={() => handleAddLocation(city.name)}
                               className={`px-3 py-2 rounded-lg text-sm border transition-colors text-left ${
                                 selectedLocations.includes(city.name)
-                                  ? "bg-red-50 border-[#C4302B] text-[#C4302B]"
-                                  : "border-gray-200 text-gray-600 hover:border-[#C4302B] hover:text-[#C4302B]"
+                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
+                                  : "border-gray-200 text-gray-600 hover:border-[#C2491D] hover:text-[#C2491D]"
                               }`}
                             >
                               {city.name}
@@ -747,7 +747,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                               onClick={() => togglePropertyType(type.value)}
                               className={`px-4 py-2 rounded-full text-sm border transition-colors ${
                                 selectedPropertyTypes.includes(type.value)
-                                  ? "bg-red-50 border-[#C4302B] text-[#C4302B]"
+                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
                                   : "border-gray-200 text-gray-600 hover:border-gray-300"
                               }`}
                             >
@@ -785,7 +785,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                                 onClick={() => toggleBHK(bhk)}
                                 className={`px-4 py-2 rounded-full text-sm border transition-colors ${
                                   selectedBHK.includes(bhk)
-                                    ? "bg-red-50 border-[#C4302B] text-[#C4302B] font-medium"
+                                    ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D] font-medium"
                                     : "border-gray-200 text-gray-600 hover:border-gray-300"
                                 }`}
                               >
@@ -823,7 +823,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                               onClick={() => togglePropertyType(type.value)}
                               className={`px-4 py-2 rounded-full text-sm border transition-colors ${
                                 selectedPropertyTypes.includes(type.value)
-                                  ? "bg-red-50 border-[#C4302B] text-[#C4302B]"
+                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
                                   : "border-gray-200 text-gray-600 hover:border-gray-300"
                               }`}
                             >
@@ -860,7 +860,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                               onClick={() => togglePropertyType(type.value)}
                               className={`px-4 py-2 rounded-full text-sm border transition-colors ${
                                 selectedPropertyTypes.includes(type.value)
-                                  ? "bg-red-50 border-[#C4302B] text-[#C4302B]"
+                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
                                   : "border-gray-200 text-gray-600 hover:border-gray-300"
                               }`}
                             >
@@ -951,7 +951,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                   onClick={() => setShowBudgetDropdown(!showBudgetDropdown)}
                   className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 rounded-xl md:rounded-full transition-colors w-full md:w-auto md:min-w-[140px] justify-between"
                 >
-                  <span className="text-[#C4302B] font-bold">₹</span>
+                  <span className="text-[#C2491D] font-bold">₹</span>
                   <span className="text-gray-700">{getBudgetLabel()}</span>
                   <ChevronDown
                     className={`h-4 w-4 text-gray-400 ml-auto transition-transform ${showBudgetDropdown ? "rotate-180" : ""}`}
@@ -965,7 +965,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                         onClick={() => setBudgetTab("min")}
                         className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${
                           budgetTab === "min"
-                            ? "border-[#C4302B] text-[#C4302B]"
+                            ? "border-[#C2491D] text-[#C2491D]"
                             : "border-transparent text-gray-500"
                         }`}
                       >
@@ -975,7 +975,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                         onClick={() => setBudgetTab("max")}
                         className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${
                           budgetTab === "max"
-                            ? "border-[#C4302B] text-[#C4302B]"
+                            ? "border-[#C2491D] text-[#C2491D]"
                             : "border-transparent text-gray-500"
                         }`}
                       >
@@ -999,7 +999,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                           className={`w-full text-left px-4 py-2.5 text-sm rounded hover:bg-gray-50 transition-colors ${
                             (budgetTab === "min" ? minBudget : maxBudget) ===
                             option.value
-                              ? "bg-red-50 text-[#C4302B] font-medium"
+                              ? "bg-terracotta-50 text-[#C2491D] font-medium"
                               : "text-gray-700"
                           }`}
                         >
@@ -1014,7 +1014,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
               {/* Search Button */}
               <button
                 onClick={handleSearch}
-                className="bg-[#C4302B] hover:bg-[#A52521] text-white px-8 py-3 rounded-full font-semibold flex items-center gap-2 transition-colors shadow-lg shadow-red-500/20"
+                className="bg-[#C2491D] hover:bg-[#9E3A15] text-white px-8 py-3 rounded-full font-semibold flex items-center gap-2 transition-colors shadow-lg shadow-terracotta-500/20"
               >
                 <Search className="h-5 w-5" />
                 Search
@@ -1033,7 +1033,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 {selectedCity ? (
                   <>
                     Properties in{" "}
-                    <span className="text-[#C4302B]">{selectedCity}</span>
+                    <span className="text-[#C2491D]">{selectedCity}</span>
                   </>
                 ) : (
                   <>Latest Properties</>
@@ -1048,7 +1048,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
             <Link href={selectedCity ? `/browse?city=${encodeURIComponent(selectedCity)}` : "/browse"}>
               <Button
                 variant="outline"
-                className="border-[#C4302B] text-[#C4302B] hover:bg-red-50"
+                className="border-[#C2491D] text-[#C2491D] hover:bg-terracotta-50"
               >
                 {selectedCity ? `View All in ${selectedCity}` : "Browse All"}
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -1076,13 +1076,13 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 <div className="flex gap-2">
                   <button
                     onClick={() => featuredSliderRef.current?.slickPrev()}
-                    className="p-2 rounded-full border border-gray-200 hover:border-[#C4302B] hover:text-[#C4302B] transition-colors"
+                    className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
                   <button
                     onClick={() => featuredSliderRef.current?.slickNext()}
-                    className="p-2 rounded-full border border-gray-200 hover:border-[#C4302B] hover:text-[#C4302B] transition-colors"
+                    className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
@@ -1121,13 +1121,13 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
             <div className="flex gap-2">
               <button
                 onClick={() => latestSliderRef.current?.slickPrev()}
-                className="p-2 rounded-full border border-gray-200 hover:border-[#C4302B] hover:text-[#C4302B] transition-colors bg-white"
+                className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors bg-white"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <button
                 onClick={() => latestSliderRef.current?.slickNext()}
-                className="p-2 rounded-full border border-gray-200 hover:border-[#C4302B] hover:text-[#C4302B] transition-colors bg-white"
+                className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors bg-white"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -1175,13 +1175,13 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                 <div className="flex gap-2">
                   <button
                     onClick={() => topProjectsSliderRef.current?.slickPrev()}
-                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C4302B] hover:text-[#C4302B] transition-colors"
+                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
                   <button
                     onClick={() => topProjectsSliderRef.current?.slickNext()}
-                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C4302B] hover:text-[#C4302B] transition-colors"
+                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
@@ -1295,7 +1295,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
       {/* Trusted Builders Section */}
       {builders.length > 0 && (
         <section className="py-16 bg-gradient-to-b from-orange-50/40 via-white to-white relative overflow-hidden">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-[#C4302B]/5 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-[#C2491D]/5 rounded-full blur-3xl pointer-events-none" />
           <div className="container mx-auto px-4 relative">
             <motion.div
               className="text-center mb-12"
@@ -1309,7 +1309,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
               </span>
               <h2 className="text-3xl md:text-4xl font-bold mb-4 text-gray-800">
                 Trusted by Leading{" "}
-                <span className="text-[#C4302B]">Real Estate Ventures</span>
+                <span className="text-[#C2491D]">Real Estate Ventures</span>
               </h2>
               <p className="text-lg text-gray-500">
                 {buildersScopedToCity && selectedCity
@@ -1351,7 +1351,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                     {marqueeBuilders.map((builder) => (
                       <div key={builder._key} className="px-3 py-2">
                         <Link href={`/builders/${builder._id}`} className="group block">
-                          <div className="h-28 flex items-center justify-center bg-white border border-gray-100 rounded-2xl shadow-sm group-hover:shadow-xl group-hover:border-[#C4302B]/30 group-hover:-translate-y-1 transition-all duration-300 p-5">
+                          <div className="h-28 flex items-center justify-center bg-white border border-gray-100 rounded-2xl shadow-sm group-hover:shadow-xl group-hover:border-[#C2491D]/30 group-hover:-translate-y-1 transition-all duration-300 p-5">
                             <img
                               src={optimizeImage(builder.logo?.url, 240)}
                               loading="lazy" decoding="async"
@@ -1359,7 +1359,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                               className="max-w-full max-h-16 object-contain transition-transform duration-300 group-hover:scale-105"
                             />
                           </div>
-                          <p className="text-center text-sm font-medium text-gray-700 mt-3 truncate group-hover:text-[#C4302B] transition-colors">
+                          <p className="text-center text-sm font-medium text-gray-700 mt-3 truncate group-hover:text-[#C2491D] transition-colors">
                             {builder.name}
                           </p>
                         </Link>
@@ -1381,7 +1381,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
         <div className="container mx-auto px-0 sm:px-6 lg:px-8 max-w-5xl">
           <div className="relative overflow-hidden rounded-t-3xl sm:rounded-t-3xl shadow-t-2xl py-16 md:py-20">
             {/* Background Gradients & Patterns */}
-            <div className="absolute inset-0 bg-gradient-to-br from-[#C4302B] via-[#A52521] to-[#8B1E1A]" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#C2491D] via-[#9E3A15] to-[#7E2E10]" />
             <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzRjMC0yIDItNCAyLTRzMiAyIDIgNGMwIDAtMiAyLTIgMnMtMi0yLTItMnoiLz48L2c+PC9nPjwvc3ZnPg==')] opacity-30" />
 
             {/* Floating Elements */}
@@ -1426,7 +1426,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                   <Link href="/browse" className="w-full sm:w-auto">
                     <Button
                       size="lg"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C4302B] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
+                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C2491D] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
                     >
                       Browse Properties
                       <ArrowRight className="ml-2 h-5 w-5" />
@@ -1506,7 +1506,7 @@ function PropertyCard({ property, index = 0 }) {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <div className="absolute top-3 right-3">
-            <span className="bg-[#C4302B] text-white px-3 py-1 rounded-full text-sm font-medium shadow-lg">
+            <span className="bg-[#C2491D] text-white px-3 py-1 rounded-full text-sm font-medium shadow-lg">
               {formatUsage(property.usage_type)}
             </span>
           </div>
@@ -1523,20 +1523,20 @@ function PropertyCard({ property, index = 0 }) {
           </div>
         </div>
         <CardContent className="p-5">
-          <h3 className="font-bold text-lg mb-2 line-clamp-1 group-hover:text-[#C4302B] transition-colors">
+          <h3 className="font-bold text-lg mb-2 line-clamp-1 group-hover:text-[#C2491D] transition-colors">
             {property.address.property_address}
           </h3>
           <p className="text-gray-500 mb-4 flex items-center gap-1.5 text-sm">
-            <MapPin className="h-4 w-4 text-[#C4302B]" />
+            <MapPin className="h-4 w-4 text-[#C2491D]" />
             {property.address.city}, {property.address.state}
           </p>
           <div className="flex items-center justify-between pt-4 border-t">
-            <span className="text-xl font-bold text-[#C4302B]">
+            <span className="text-xl font-bold text-[#C2491D]">
               {formatPrice(property.price)}
             </span>
             <Button
               size="sm"
-              className="rounded-lg bg-[#C4302B] hover:bg-[#A52521] text-white"
+              className="rounded-lg bg-[#C2491D] hover:bg-[#9E3A15] text-white"
             >
               View Details
               <ArrowRight className="ml-1 h-4 w-4" />

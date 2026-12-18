@@ -260,7 +260,7 @@ export default function About({ initialTestimonials = [] }) {
         className="relative min-h-[70vh] flex items-center overflow-hidden"
       >
         <div className="absolute inset-0 bg-[#F7F7F7] text-black" />
-         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(196,48,43,0.12),_transparent_25%)]" />
+         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.12),_transparent_25%)]" />
           <div className="absolute inset-0 bg-[linear-gradient(120deg,_rgba(17,24,39,0.08),_transparent_25%)]" />
 
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:50px_50px]" />
@@ -417,7 +417,7 @@ export default function About({ initialTestimonials = [] }) {
         <div className="container mx-auto px-0 sm:px-6 lg:px-8 max-w-5xl">
           <div className="relative overflow-hidden rounded-t-3xl sm:rounded-t-3xl shadow-t-2xl py-16 md:py-20">
             {/* Background Gradients & Patterns */}
-            <div className="absolute inset-0 bg-gradient-to-br from-[#C4302B] via-[#A52521] to-[#8B1E1A]" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#C2491D] via-[#9E3A15] to-[#7E2E10]" />
             <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzRjMC0yIDItNCAyLTRzMiAyIDIgNGMwIDAtMiAyLTIgMnMtMi0yLTItMnoiLz48L2c+PC9nPjwvc3ZnPg==')] opacity-30" />
 
             {/* Floating Elements */}
@@ -462,7 +462,7 @@ export default function About({ initialTestimonials = [] }) {
                   <Link href="/browse" className="w-full sm:w-auto">
                     <Button
                       size="lg"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C4302B] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
+                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C2491D] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
                     >
                       Browse Properties
                       <ArrowRight className="ml-2 h-5 w-5" />

@@ -2,50 +2,57 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * VSK Estates design tokens
+ * ink #16140F · paper #F4F2ED · mist #EAE6DF · line #E3DED5
+ * terracotta-600 #C2491D (text/buttons, 4.9:1 on white) · terracotta-500 #E0622B (decor)
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 10%;
+    --background: 43 22% 94%; /* paper */
+    --foreground: 43 19% 7%; /* ink */
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 10%;
+    --card-foreground: 43 19% 7%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 10%;
-    --primary: 0 76% 51%;
+    --popover-foreground: 43 19% 7%;
+    --primary: 16 74% 44%; /* terracotta-600 */
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 20%;
-    --muted: 0 0% 93%;
-    --muted-foreground: 0 0% 45%;
-    --accent: 0 76% 51%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
+    --secondary: 37 20% 90%; /* mist */
+    --secondary-foreground: 43 19% 7%;
+    --muted: 37 20% 90%;
+    --muted-foreground: 39 7% 40%;
+    --accent: 37 20% 90%;
+    --accent-foreground: 43 19% 7%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 90%;
-    --input: 0 0% 95%;
-    --ring: 0 76% 51%;
-    --radius: 0.5rem;
+    --border: 39 19% 86%; /* line */
+    --input: 39 19% 86%;
+    --ring: 16 74% 44%;
+    --radius: 0.875rem;
+
+    --header-h: 4rem;
   }
 
   .dark {
-    --background: 0 0% 8%;
-    --foreground: 0 0% 100%;
-    --card: 0 0% 12%;
-    --card-foreground: 0 0% 100%;
-    --popover: 0 0% 10%;
-    --popover-foreground: 0 0% 100%;
-    --primary: 0 76% 51%;
+    --background: 43 19% 7%;
+    --foreground: 43 22% 94%;
+    --card: 40 10% 12%;
+    --card-foreground: 43 22% 94%;
+    --popover: 40 10% 12%;
+    --popover-foreground: 43 22% 94%;
+    --primary: 18 74% 52%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 20%;
-    --secondary-foreground: 0 0% 100%;
-    --muted: 0 0% 25%;
-    --muted-foreground: 0 0% 70%;
-    --accent: 0 76% 51%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
+    --secondary: 40 8% 18%;
+    --secondary-foreground: 43 22% 94%;
+    --muted: 40 8% 18%;
+    --muted-foreground: 39 8% 65%;
+    --accent: 40 8% 18%;
+    --accent-foreground: 43 22% 94%;
+    --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 20%;
-    --input: 0 0% 15%;
-    --ring: 0 76% 51%;
+    --border: 40 8% 20%;
+    --input: 40 8% 20%;
+    --ring: 18 74% 52%;
   }
 }
 
@@ -56,162 +63,131 @@
   }
 
   html {
-    overflow-x: hidden;
-    width: 100%;
+    /* clip (not hidden) so position: sticky keeps working below */
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-manrope), "Manrope", sans-serif;
-    overflow-x: hidden;
-    width: 100%;
-    max-width: 100vw;
-    position: relative;
+    @apply bg-background text-foreground font-sans antialiased;
+    overflow-x: clip;
   }
 
-  /* Fix container overflow */
-  .container {
-    max-width: 100%;
-    overflow-x: hidden;
-    padding-left: 1rem;
-    padding-right: 1rem;
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-feature-settings: "ss01" on;
   }
 
-  /* Prevent any element from causing horizontal scroll */
-  #__next {
-    overflow-x: hidden;
-    width: 100%;
+  ::selection {
+    background: #f6cbb3;
+    color: #16140f;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c2491d;
+    outline-offset: 2px;
   }
 }
 
-/* Custom styles for slick carousel */
-.slick-prev:before,
-.slick-next:before {
-  color: #c4302b;
+@layer components {
+  /* Small coral eyebrow label used above section headings */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-600;
+  }
+  .eyebrow::before {
+    content: "";
+    @apply h-1.5 w-1.5 rounded-full bg-terracotta-500;
+  }
+
+  /* Editorial display heading */
+  .display-xl {
+    @apply font-display font-light tracking-display leading-[0.95];
+  }
+
+  /* Hairline rule */
+  .rule {
+    @apply h-px w-full bg-line;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* Aceternity-inspired aurora backdrops - Red Theme */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Auth backdrop (login/register). Static, warm, no blur filters or infinite
+ * animation — the old aurora blobs were 38rem blurred layers animating forever.
+ */
 .aurora-blob {
   position: absolute;
-  width: 38rem;
-  height: 38rem;
+  width: 46rem;
+  height: 46rem;
   border-radius: 9999px;
-  filter: blur(80px);
-  opacity: 0.35;
-  mix-blend-mode: screen;
-  animation: aurora-shift 22s linear infinite;
-  background:
-    radial-gradient(
-      circle at 30% 30%,
-      rgba(196, 48, 43, 0.85),
-      transparent 55%
-    ),
-    radial-gradient(circle at 70% 70%, rgba(220, 38, 38, 0.9), transparent 55%);
+  opacity: 0.55;
+  background: radial-gradient(circle, rgba(224, 98, 43, 0.22), transparent 62%);
 }
-
 .aurora-1 {
-  top: -20%;
-  left: -10%;
-  animation-delay: 0s;
+  top: -30%;
+  left: -15%;
 }
-
 .aurora-2 {
-  top: 10%;
-  right: -15%;
-  animation-delay: -5s;
-  background:
-    radial-gradient(circle at 40% 40%, rgba(239, 68, 68, 0.9), transparent 55%),
-    radial-gradient(circle at 70% 70%, rgba(214, 88, 66, 0.8), transparent 55%);
+  top: -10%;
+  right: -20%;
+  background: radial-gradient(circle, rgba(227, 234, 242, 0.9), transparent 62%);
 }
-
 .aurora-3 {
-  bottom: -10%;
-  left: 15%;
-  animation-delay: -10s;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(220, 38, 38, 0.9), transparent 55%),
-    radial-gradient(circle at 70% 30%, rgba(196, 48, 43, 0.7), transparent 55%);
+  bottom: -35%;
+  left: 20%;
+  background: radial-gradient(circle, rgba(245, 235, 221, 0.95), transparent 62%);
 }
-
 .aurora-4 {
-  bottom: -25%;
-  right: 0;
-  animation-delay: -15s;
-  background:
-    radial-gradient(
-      circle at 50% 50%,
-      rgba(239, 68, 68, 0.75),
-      transparent 55%
-    ),
-    radial-gradient(circle at 20% 60%, rgba(214, 88, 66, 0.8), transparent 55%);
+  display: none;
 }
 
-@keyframes aurora-shift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  50% {
-    transform: translate3d(8%, -6%, 0) scale(1.05) rotate(8deg);
-  }
-
-  100% {
-    transform: translate3d(-6%, 4%, 0) scale(1);
-  }
-}
-
-/* Subtle grid/particles overlay for hero/auth backgrounds */
 .grid-overlay {
   pointer-events: none;
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    radial-gradient(
-      circle at 10% 20%,
-      rgba(255, 255, 255, 0.07),
-      transparent 25%
-    ),
-    radial-gradient(
-      circle at 80% 30%,
-      rgba(255, 255, 255, 0.05),
-      transparent 20%
-    ),
-    radial-gradient(
-      circle at 50% 80%,
-      rgba(255, 255, 255, 0.04),
-      transparent 18%
-    );
-  background-size:
-    60px 60px,
-    60px 60px,
-    320px 320px,
-    260px 260px,
-    240px 240px;
-  mix-blend-mode: screen;
-  opacity: 0.18;
+    linear-gradient(rgba(22, 20, 15, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 20, 15, 0.035) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
 }
 
 .animate-soft-up {
-  animation: soft-up 650ms ease forwards;
+  animation: soft-up 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-soft-in {
-  animation: soft-in 450ms ease forwards;
+  animation: soft-in 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes soft-up {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
-    filter: blur(1px);
+    transform: translateY(14px);
   }
-
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -220,7 +196,6 @@
     opacity: 0;
     transform: scale(0.98);
   }
-
   to {
     opacity: 1;
     transform: scale(1);

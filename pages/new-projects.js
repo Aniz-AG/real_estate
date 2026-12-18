@@ -84,7 +84,7 @@ export default function NewProjects() {
       <section className="py-16 bg-white">
         <div className="container mx-auto px-4 text-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-600">
-            <Sparkles className="h-4 w-4 text-[#C4302B]" />
+            <Sparkles className="h-4 w-4 text-[#C2491D]" />
             Exclusive builder access
           </div>
           <h2 className="text-2xl md:text-3xl font-bold text-gray-800 mt-4">
@@ -95,7 +95,7 @@ export default function NewProjects() {
             developments.
           </p>
           <Link href="/contact">
-            <Button className="bg-[#C4302B] hover:bg-[#A52521] text-white px-8">
+            <Button className="bg-[#C2491D] hover:bg-[#9E3A15] text-white px-8">
               Contact Us
             </Button>
           </Link>

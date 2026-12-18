@@ -75,7 +75,7 @@ export default function Insights() {
       <div className="font-grotesk min-h-screen bg-[#F7F7F7]">
         {/* Header Section */}
         <section className="relative overflow-hidden bg-white border-b border-gray-200">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(196,48,43,0.05),_transparent_60%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.05),_transparent_60%)]" />
           <div className="container mx-auto px-4 py-16 relative">
             <div className="max-w-3xl">
               <h1
@@ -132,7 +132,7 @@ export default function Insights() {
                           <Calendar className="h-3.5 w-3.5" />
                           {formatDate(insight.createdAt)}
                         </div>
-                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C4302B] transition-colors">
+                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C2491D] transition-colors">
                           <CardWrapper>{insight.title}</CardWrapper>
                         </CardTitle>
                       </CardHeader>
@@ -146,7 +146,7 @@ export default function Insights() {
                               href={insight.link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C4302B] hover:text-[#A52521] transition-colors"
+                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2491D] hover:text-[#9E3A15] transition-colors"
                             >
                               Read full article <ArrowRight className="h-4 w-4" />
                             </Link>
@@ -163,7 +163,7 @@ export default function Insights() {
           {loading && (
             <div>
               <p className="text-sm text-gray-500 mb-4 flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin text-[#C4302B]" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#C2491D]" />
                 Fetching the latest market insights...
               </p>
               <InsightGridSkeleton count={3} />
@@ -171,7 +171,7 @@ export default function Insights() {
           )}
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center text-red-600 max-w-2xl mx-auto">
+            <div className="rounded-xl border border-terracotta-200 bg-terracotta-50 p-6 text-center text-red-600 max-w-2xl mx-auto">
               <p className="font-semibold">Unable to load news feed.</p>
               <p className="text-sm mt-1">{error}</p>
             </div>
@@ -204,7 +204,7 @@ export default function Insights() {
                           <Calendar className="h-3.5 w-3.5" />
                           {formatDate(article.pubDate)}
                         </div>
-                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C4302B] transition-colors">
+                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C2491D] transition-colors">
                           <Link href={article.link} target="_blank" rel="noopener noreferrer">
                             {article.title}
                           </Link>
@@ -218,7 +218,7 @@ export default function Insights() {
                           href={article.link}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C4302B] hover:text-[#A52521] transition-colors"
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2491D] hover:text-[#9E3A15] transition-colors"
                         >
                           Read full article <ArrowRight className="h-4 w-4" />
                         </Link>
@@ -257,11 +257,11 @@ export default function Insights() {
                             <Calendar className="h-3.5 w-3.5" />
                             {formatDate(article.pubDate)}
                           </div>
-                          <h3 className="text-base font-semibold text-gray-900 line-clamp-2 group-hover:text-[#C4302B] transition-colors">
+                          <h3 className="text-base font-semibold text-gray-900 line-clamp-2 group-hover:text-[#C2491D] transition-colors">
                             {article.title}
                           </h3>
                         </div>
-                        <div className="hidden md:flex items-center text-gray-400 group-hover:text-[#C4302B] transition-colors shrink-0">
+                        <div className="hidden md:flex items-center text-gray-400 group-hover:text-[#C2491D] transition-colors shrink-0">
                           <ExternalLink className="h-5 w-5" />
                         </div>
                       </Link>

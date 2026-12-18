@@ -783,7 +783,7 @@ export default function PropertyDetails() {
                       </div>
                     )}
                     {property.amenities.gymnasium && (
-                      <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+                      <div className="flex items-center gap-2 p-3 bg-terracotta-50 border border-terracotta-200 rounded-lg">
                         <Dumbbell className="h-5 w-5 text-red-600" />
                         <span className="text-sm font-medium text-red-700">
                           Gymnasium
@@ -823,7 +823,7 @@ export default function PropertyDetails() {
                       </div>
                     )}
                     {property.amenities.fire_safety && (
-                      <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+                      <div className="flex items-center gap-2 p-3 bg-terracotta-50 border border-terracotta-200 rounded-lg">
                         <Flame className="h-5 w-5 text-red-600" />
                         <span className="text-sm font-medium text-red-700">
                           Fire Safety

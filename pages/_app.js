@@ -7,14 +7,15 @@ import { getMyProfile } from '@/redux/slices/userSlice';
 import { setSelectedCity, INDIA_CITIES } from '@/redux/slices/propertySlice';
 import RouteProgressBar from '@/components/RouteProgressBar';
 import axios from 'axios';
-import { Manrope, Playfair_Display, Space_Grotesk } from 'next/font/google';
+import { MotionConfig } from 'framer-motion';
+import { Archivo, Manrope } from 'next/font/google';
 import '@/styles/globals.css';
 import 'slick-carousel/slick/slick.css';
 import 'slick-carousel/slick/slick-theme.css';
 
+// Two families only: Archivo (display, variable width + weight) and Manrope (UI/body).
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], display: 'swap' });
 const manrope = Manrope({ subsets: ['latin'], weight: ['400', '500', '600', '700'], display: 'swap' });
-const playfair = Playfair_Display({ subsets: ['latin'], weight: ['500', '600', '700'], display: 'swap' });
-const grotesk = Space_Grotesk({ subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap' });
 
 // Configure axios to send cookies with requests
 axios.defaults.withCredentials = true;
@@ -153,12 +154,14 @@ export default function App({ Component, pageProps }) {
             {/* Expose next/font families as CSS variables on <html> so Tailwind and portals can use them */}
             <style jsx global>{`
                 html {
-                    --font-manrope: ${manrope.style.fontFamily};
-                    --font-playfair: ${playfair.style.fontFamily};
-                    --font-grotesk: ${grotesk.style.fontFamily};
+                    --font-display: ${archivo.style.fontFamily};
+                    --font-sans: ${manrope.style.fontFamily};
                 }
             `}</style>
-            <AppContent Component={Component} pageProps={pageProps} />
+            {/* reducedMotion="user": honour the OS "reduce motion" setting everywhere */}
+            <MotionConfig reducedMotion="user">
+                <AppContent Component={Component} pageProps={pageProps} />
+            </MotionConfig>
         </Provider>
     );
 }

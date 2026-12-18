@@ -137,10 +137,10 @@ export default function ProjectCard({ project, variant = "row" }) {
               <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">
                 Starting from
               </p>
-              <p className="text-lg font-bold text-[#C4302B]">{priceLabel}</p>
+              <p className="text-lg font-bold text-[#C2491D]">{priceLabel}</p>
             </div>
             <Link href={`/property/${project._id}`}>
-              <Button className="rounded-full bg-[#C4302B] text-white hover:bg-[#A52521]">
+              <Button className="rounded-full bg-[#C2491D] text-white hover:bg-[#9E3A15]">
                 Explore
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
@@ -234,10 +234,10 @@ export default function ProjectCard({ project, variant = "row" }) {
               <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">
                 Starting from
               </p>
-              <p className="text-lg font-bold text-[#C4302B]">{priceLabel}</p>
+              <p className="text-lg font-bold text-[#C2491D]">{priceLabel}</p>
             </div>
             <Link href={`/property/${project._id}`}>
-              <Button className="rounded-full bg-[#C4302B] text-white hover:bg-[#A52521]">
+              <Button className="rounded-full bg-[#C2491D] text-white hover:bg-[#9E3A15]">
                 View Details
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>

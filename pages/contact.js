@@ -62,7 +62,7 @@ export default function Contact() {
   return (
     <Layout>
       <div className="bg-gradient-to-br bg-[#F7F7F7] text-black py-20">
-         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(196,48,43,0.12),_transparent_25%)]" />
+         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.12),_transparent_25%)]" />
           <div className="absolute inset-0 bg-[linear-gradient(120deg,_rgba(17,24,39,0.08),_transparent_25%)]" />
         <div className="container mx-auto px-4 text-center">
           <h1 className="text-4xl md:text-5xl font-bold mb-6">Get in Touch</h1>
