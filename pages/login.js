@@ -2,11 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
-import AuroraBackground from '@/components/ui/aceternity/AuroraBackground';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import SeoHead from '@/components/SeoHead';
+import AuthShell, { authButtonClass, authInputClass } from '@/components/auth/AuthShell';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Button } from '@/components/ui/button';
 import { sendOtp, verifyOtp } from '@/redux/slices/userSlice';
 import { Phone, Lock, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -83,122 +82,96 @@ export default function Login() {
         return null;
     }
 
+    const busy = isSubmitting || loading;
+
     return (
         <Layout>
-            <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-900 text-white">
-                <AuroraBackground />
-                <div className="grid-overlay" aria-hidden />
-                <div className="container relative mx-auto px-4 py-16 flex items-center justify-center min-h-[calc(100vh-200px)]">
-                    <Card className="w-full max-w-md shadow-2xl bg-white/90 backdrop-blur-lg text-foreground animate-soft-up">
-                        <CardHeader className="text-center">
-                            <CardTitle className="text-3xl font-bold">Welcome Back</CardTitle>
-                            <CardDescription className="text-base">
-                                {otpSent ? 'Enter the OTP sent to your phone' : 'Login to continue to your account'}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {!otpSent ? (
-                                <form onSubmit={handleSendOtp} className="space-y-6">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="phone">Phone Number</Label>
-                                        <div className="relative">
-                                            <Phone className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                                            <Input
-                                                id="phone"
-                                                type="tel"
-                                                placeholder="Enter 10-digit phone number"
-                                                value={phone}
-                                                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                                                className="pl-10"
-                                                required
-                                                disabled={isSubmitting}
-                                            />
-                                        </div>
-                                    </div>
-                                    {/* 
-                                        Button with color fade transition:
-                                        - transition-all: enables smooth transitions for all CSS properties
-                                        - duration-300: transition takes 300ms
-                                        - When disabled/submitting: opacity reduces, cursor changes, bg color fades
-                                    */}
-                                    <Button
-                                        type="submit"
-                                        className={`w-full transition-all duration-300 ease-in-out ${isSubmitting
-                                                ? 'bg-primary/70 cursor-not-allowed scale-[0.99]'
-                                                : 'hover:bg-primary/90 hover:scale-[1.01]'
-                                            }`}
-                                        size="lg"
-                                        disabled={isSubmitting || loading}
-                                    >
-                                        {isSubmitting || loading ? (
-                                            <>
-                                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                                Sending OTP...
-                                            </>
-                                        ) : 'Send OTP'}
-                                    </Button>
-                                </form>
-                            ) : (
-                                <form onSubmit={handleVerifyOtp} className="space-y-6">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="otp">Enter OTP</Label>
-                                        <div className="relative">
-                                            <Lock className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                                            <Input
-                                                id="otp"
-                                                type="text"
-                                                placeholder="Enter 6-digit OTP"
-                                                value={otp}
-                                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                                className="pl-10 text-center tracking-widest text-lg"
-                                                required
-                                                disabled={isSubmitting}
-                                            />
-                                        </div>
-                                    </div>
-                                    <Button
-                                        type="submit"
-                                        className={`w-full transition-all duration-300 ease-in-out ${isSubmitting
-                                                ? 'bg-primary/70 cursor-not-allowed scale-[0.99]'
-                                                : 'hover:bg-primary/90 hover:scale-[1.01]'
-                                            }`}
-                                        size="lg"
-                                        disabled={isSubmitting || loading}
-                                    >
-                                        {isSubmitting || loading ? (
-                                            <>
-                                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                                Verifying...
-                                            </>
-                                        ) : 'Verify OTP'}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        className="w-full transition-all duration-200"
-                                        onClick={() => {
-                                            setOtpSent(false);
-                                            setOtp('');
-                                        }}
-                                        disabled={isSubmitting}
-                                    >
-                                        Change Phone Number
-                                    </Button>
-                                </form>
-                            )}
-
-                            <div className="mt-6 text-center">
-                                <p className="text-sm text-muted-foreground">
-                                    Don't have an account?{' '}
-                                    <Link href="/register" className="text-primary font-semibold hover:underline">
-                                        Sign Up
-                                    </Link>
-                                </p>
+            <SeoHead title="Login" description="Sign in to VSK Estates with your phone number and a one-time code." />
+            <AuthShell
+                eyebrow="Login"
+                title="Welcome back."
+                subtitle={otpSent ? `Enter the 6-digit code sent to +91 ${phone}.` : 'Sign in with your phone number. We will text you a one-time code.'}
+                footer={
+                    <>
+                        Don&apos;t have an account?{' '}
+                        <Link href="/register" className="font-semibold text-ink underline-offset-4 hover:underline">
+                            Create one
+                        </Link>
+                    </>
+                }
+            >
+                {!otpSent ? (
+                    <form onSubmit={handleSendOtp} className="space-y-5">
+                        <div className="space-y-2">
+                            <Label htmlFor="phone">Phone number</Label>
+                            <div className="relative">
+                                <Phone className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+                                <Input
+                                    id="phone"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    autoComplete="tel-national"
+                                    placeholder="10-digit mobile number"
+                                    value={phone}
+                                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                    className={`${authInputClass} pl-11 tabular-nums`}
+                                    required
+                                    disabled={isSubmitting}
+                                />
                             </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
+                        </div>
+                        <button type="submit" className={authButtonClass} disabled={busy}>
+                            {busy ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                                    Sending code…
+                                </>
+                            ) : 'Send code'}
+                        </button>
+                    </form>
+                ) : (
+                    <form onSubmit={handleVerifyOtp} className="space-y-5">
+                        <div className="space-y-2">
+                            <Label htmlFor="otp">One-time code</Label>
+                            <div className="relative">
+                                <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+                                <Input
+                                    id="otp"
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="••••••"
+                                    value={otp}
+                                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    className={`${authInputClass} pl-11 text-center text-lg tracking-[0.5em] tabular-nums`}
+                                    required
+                                    disabled={isSubmitting}
+                                    autoFocus
+                                />
+                            </div>
+                        </div>
+                        <button type="submit" className={authButtonClass} disabled={busy}>
+                            {busy ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                                    Verifying…
+                                </>
+                            ) : 'Verify and sign in'}
+                        </button>
+                        <button
+                            type="button"
+                            className="h-11 w-full rounded-full text-sm font-semibold text-ink-muted transition-colors hover:text-ink disabled:opacity-60"
+                            onClick={() => {
+                                setOtpSent(false);
+                                setOtp('');
+                            }}
+                            disabled={isSubmitting}
+                        >
+                            Change phone number
+                        </button>
+                    </form>
+                )}
+            </AuthShell>
         </Layout>
     );
 }

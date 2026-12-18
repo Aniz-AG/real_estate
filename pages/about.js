@@ -1,138 +1,116 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Users,
-  Award,
-  TrendingUp,
-  Target,
-  Eye,
-  Heart,
-  Star,
-  Quote,
-  MapPin,
-  CheckCircle,
-  ArrowRight,
-  Send,
-  Loader2,
-  Home as HomeIcon,
-  Sparkles,
-  Shield,
-  Clock,
-  Handshake,
-} from "lucide-react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { ArrowRight, ArrowUpRight, Loader2, MapPin, Send, Star, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import axios from "axios";
+import toast from "react-hot-toast";
+import { OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
+import { cn } from "@/lib/utils";
 
-// Animation variants
-const fadeInUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
+const EASE = [0.22, 1, 0.36, 1];
+
+const reveal = {
+  initial: { opacity: 0, y: 24 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.15 },
+  transition: { duration: 0.6, ease: EASE },
 };
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1, delayChildren: 0.1 },
+const PRINCIPLES = [
+  {
+    title: "Our mission",
+    body: "To make property buying, selling and renting accessible and transparent for everyone, through technology and attentive service.",
+    tone: "bg-sand",
   },
+  {
+    title: "Our vision",
+    body: "To become the most trusted real estate platform, changing how people find and secure the right property.",
+    tone: "bg-sky",
+  },
+  {
+    title: "Our values",
+    body: "Integrity, transparency and a customer-first approach drive everything we do.",
+    tone: "bg-terracotta-600 text-white",
+  },
+];
+
+const STEPS = [
+  {
+    n: "01",
+    title: "Search",
+    body: "Browse homes, plots and commercial space by city, budget, size and possession status, or look through new projects from builders.",
+    href: "/browse",
+    cta: "Browse properties",
+  },
+  {
+    n: "02",
+    title: "Shortlist",
+    body: "Save the listings you like, compare prices and convert plot sizes between sq.ft, gaj, bigha and acre.",
+    href: "/area-converter",
+    cta: "Area converter",
+  },
+  {
+    n: "03",
+    title: "Visit",
+    body: "Tell our desk what you have shortlisted. We connect you with the owner or builder and arrange the site visit.",
+    href: "/contact",
+    cta: "Contact the desk",
+  },
+];
+
+const EMPTY_FORM = {
+  name: "",
+  email: "",
+  role: "",
+  location: "",
+  rating: 5,
+  testimonial: "",
 };
 
-const scaleIn = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: { opacity: 1, scale: 1, transition: { duration: 0.5 } },
-};
-
-// Testimonial Card Component
-const TestimonialCard = ({ testimonial, index }) => (
-  <motion.div variants={fadeInUp} whileHover={{ y: -5 }} className="group">
-    <Card className="h-full border-0 shadow-lg hover:shadow-2xl transition-all bg-white overflow-hidden">
-      <CardContent className="p-6 relative">
-        <div className="absolute top-4 right-4 text-primary/10">
-          <Quote className="h-12 w-12" />
-        </div>
-
-        <div className="flex items-center gap-1 mb-4">
-          {[...Array(5)].map((_, i) => (
-            <Star
-              key={i}
-              className={`h-4 w-4 ${i < testimonial.rating ? "text-amber-400 fill-amber-400" : "text-gray-200"}`}
-            />
-          ))}
-        </div>
-
-        <p className="text-gray-600 mb-6 leading-relaxed relative z-10">
-          "{testimonial.testimonial}"
-        </p>
-
-        <div className="flex items-center gap-3 pt-4 border-t">
-          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center text-white font-bold text-lg">
-            {testimonial.name.charAt(0)}
-          </div>
-          <div>
-            <h4 className="font-semibold text-gray-900">{testimonial.name}</h4>
-            <p className="text-sm text-muted-foreground flex items-center gap-1">
-              {testimonial.role}
-              {testimonial.location && (
-                <>
-                  <span className="mx-1">•</span>
-                  <MapPin className="h-3 w-3" />
-                  {testimonial.location}
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  </motion.div>
-);
-
-// Toast notification component
-const Toast = ({ message, type, onClose }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 50, scale: 0.9 }}
-    animate={{ opacity: 1, y: 0, scale: 1 }}
-    exit={{ opacity: 0, y: 20, scale: 0.9 }}
-    className={`fixed bottom-4 right-4 z-[99999] px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 ${
-      type === "success" ? "bg-emerald-500 text-white" : "bg-red-500 text-white"
-    }`}
-  >
-    <CheckCircle className="h-5 w-5" />
-    <span className="font-medium">{message}</span>
-  </motion.div>
-);
+function Testimonial({ t }) {
+  return (
+    <figure className="flex h-full flex-col rounded-tile border border-line bg-white p-6">
+      <div className="flex gap-0.5" aria-label={`${t.rating} out of 5`}>
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Star
+            key={i}
+            className={cn("h-4 w-4", i < t.rating ? "fill-terracotta-600 text-terracotta-600" : "text-line")}
+            aria-hidden
+          />
+        ))}
+      </div>
+      <blockquote className="mt-4 flex-1 leading-relaxed text-ink">“{t.testimonial}”</blockquote>
+      <figcaption className="mt-6 flex items-center gap-3 border-t border-line pt-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink font-display text-white">
+          {t.name?.charAt(0)}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate font-semibold text-ink">{t.name}</span>
+          <span className="flex items-center gap-1 truncate text-sm text-ink-muted">
+            {t.role}
+            {t.location && (
+              <>
+                <span aria-hidden>·</span>
+                <MapPin className="h-3 w-3 shrink-0" aria-hidden />
+                {t.location}
+              </>
+            )}
+          </span>
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
 
 export default function About({ initialTestimonials = [] }) {
-  const [testimonials, setTestimonials] = useState(initialTestimonials);
+  const [testimonials] = useState(initialTestimonials);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    role: "",
-    location: "",
-    rating: 5,
-    testimonial: "",
-  });
-
-  const heroRef = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
-  const heroY = useTransform(scrollYProgress, [0, 1], [0, 150]);
-
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -141,346 +119,256 @@ export default function About({ initialTestimonials = [] }) {
     try {
       const { data } = await axios.post("/api/testimonials", formData);
       if (data.success) {
-        showToast(data.message);
+        toast.success(data.message);
         setShowForm(false);
-        setFormData({
-          name: "",
-          email: "",
-          role: "",
-          location: "",
-          rating: 5,
-          testimonial: "",
-        });
+        setFormData(EMPTY_FORM);
       }
     } catch (error) {
-      showToast(
-        error.response?.data?.message || "Failed to submit testimonial",
-        "error",
-      );
+      toast.error(error.response?.data?.message || "Failed to submit testimonial");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const values = [
-    {
-      icon: Target,
-      title: "Our Mission",
-      description:
-        "To make property buying, selling, and renting accessible and transparent for everyone through technology and exceptional service.",
-      gradient: "from-cyan-500 to-blue-500",
-    },
-    {
-      icon: Eye,
-      title: "Our Vision",
-      description:
-        "To become the most trusted real estate platform, transforming how people find and secure their dream properties.",
-      gradient: "from-violet-500 to-purple-500",
-    },
-    {
-      icon: Heart,
-      title: "Our Values",
-      description:
-        "Integrity, transparency, customer-first approach, and innovation drive everything we do in the real estate market.",
-      gradient: "from-pink-500 to-rose-500",
-    },
-  ];
-
-  const features = [
-    {
-      icon: Shield,
-      title: "Trusted & Secure",
-      description: "Verified listings and secure transactions",
-    },
-    {
-      icon: Clock,
-      title: "Quick Process",
-      description: "Streamlined buying and selling journey",
-    },
-    {
-      icon: Handshake,
-      title: "Expert Support",
-      description: "24/7 dedicated customer assistance",
-    },
-    {
-      icon: Sparkles,
-      title: "Best Deals",
-      description: "Competitive prices and exclusive offers",
-    },
-  ];
-
-  const timeline = [
-    {
-      year: "2020",
-      title: "Founded",
-      description:
-        "VSK Estates was born with a vision to revolutionize real estate",
-    },
-    {
-      year: "2021",
-      title: "1000+ Properties",
-      description: "Reached our first milestone of 1000 listed properties",
-    },
-    {
-      year: "2022",
-      title: "Pan-India Expansion",
-      description: "Expanded operations to 50+ cities across India",
-    },
-    {
-      year: "2023",
-      title: "5000+ Happy Clients",
-      description: "Helped thousands find their dream homes",
-    },
-    {
-      year: "2024",
-      title: "AI Integration",
-      description: "Launched AI-powered property recommendations",
-    },
-  ];
+  const set = (key) => (e) => setFormData((prev) => ({ ...prev, [key]: e.target.value }));
 
   return (
     <Layout>
       <SeoHead
         title="About Us"
-        description="Learn about VSK Estates - your trusted partner in finding the perfect property. Discover our mission, values, and the team behind India's leading real estate platform."
+        description="VSK Estates is a real estate hub based in Jaipur, listing homes, plots, commercial space and new projects, with a desk that arranges site visits."
       />
 
-      {/* Toast */}
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
-
-      {/* Hero Section with Parallax */}
-      <section
-        ref={heroRef}
-        className="relative min-h-[70vh] flex items-center overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[#F7F7F7] text-black" />
-         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.12),_transparent_25%)]" />
-          <div className="absolute inset-0 bg-[linear-gradient(120deg,_rgba(17,24,39,0.08),_transparent_25%)]" />
-
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:50px_50px]" />
-
-        <div className="container mx-auto px-4 relative z-10">
-          <motion.div
-            className="max-w-4xl mx-auto text-center text-black"
-            initial={{ opacity: 0, y: 30 }}
+      {/* Header */}
+      <section className="border-b border-line bg-paper">
+        <div className="container pb-12 pt-10 sm:pb-16 sm:pt-16">
+          <p className="eyebrow">About VSK Estates</p>
+          <motion.h1
+            initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.6, ease: EASE }}
+            className="mt-4 max-w-5xl font-display text-[clamp(2.5rem,6.5vw,5.25rem)] font-light leading-[0.95] tracking-display text-ink"
           >
-            <motion.span
-              className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm px-4 py-2 rounded-full text-sm font-medium mb-6 border border-white/10"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2 }}
-            >
-              <Sparkles className="h-4 w-4 text-amber-800" />
-              About VSK Estates
-            </motion.span>
-
-            <h1 className="text-5xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight">
-              Building Dreams,
-              <span className="block bg-gradient-to-r from-cyan-400 via-blue-400 to-violet-400 bg-clip-text text-transparent">
-                One Home at a Time
-              </span>
-            </h1>
-
-            <p className="text-xl md:text-2xl text-black-500 max-w-2xl mx-auto mb-10">
-              Your trusted partner in finding the perfect property. We're
-              revolutionizing real estate with innovation and dedication.
+            Building dreams, <span className="text-terracotta-600">one home at a time.</span>
+          </motion.h1>
+          <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+            <p className="max-w-2xl text-lg leading-relaxed text-ink-muted">
+              VSK Estates is a real estate hub run from Jaipur. We list homes, plots, commercial space and new
+              projects, and our desk helps you go from a shortlist to a site visit.
             </p>
-
-            <motion.div
-              className="flex flex-wrap gap-4 justify-center"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-            >
-              <Link href="/browse">
-                <motion.div
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <Button
-                    size="lg"
-                    className="h-14 px-8 bg-white text-primary hover:bg-white/90 shadow-xl rounded-xl"
-                  >
-                    Browse Properties
-                    <ArrowRight className="ml-2 h-5 w-5" />
-                  </Button>
-                </motion.div>
-              </Link>
-              <Link href="/contact">
-                <motion.div
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    className="h-14 px-8 border-2 border-white/30 text-black bg-white/10 hover:bg-black rounded-xl"
-                  >
-                    Get in Touch
-                  </Button>
-                </motion.div>
-              </Link>
-            </motion.div>
-          </motion.div>
-        </div>
-
-        {/* Scroll indicator */}
-        <motion.div
-          className="absolute bottom-8 left-1/2 -translate-x-1/2"
-          animate={{ y: [0, 10, 0] }}
-          transition={{ duration: 2, repeat: Infinity }}
-        >
-          <div className="w-6 h-10 border-2 border-white/30 rounded-full flex justify-center pt-2">
-            <div className="w-1 h-2 bg-white/50 rounded-full" />
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Why Choose Us */}
-      <section className="py-20 bg-white">
-        <div className="container mx-auto px-4">
-          <motion.div
-            className="text-center mb-14"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <motion.span
-              className="inline-flex items-center gap-2 bg-emerald-500/10 text-emerald-600 px-4 py-1.5 rounded-full text-sm font-medium mb-4"
-              whileHover={{ scale: 1.05 }}
-            >
-              <CheckCircle className="h-4 w-4" />
-              Why VSK Estates
-            </motion.span>
-            <h2 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">
-              Why Choose Us
-            </h2>
-          </motion.div>
-
-          <motion.div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
-            variants={staggerContainer}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-          >
-            {features.map((feature, index) => {
-              const Icon = feature.icon;
-              const gradients = [
-                "from-cyan-500 to-blue-500",
-                "from-violet-500 to-purple-500",
-                "from-pink-500 to-rose-500",
-                "from-amber-500 to-orange-500",
-              ];
-              return (
-                <motion.div
-                  key={index}
-                  variants={scaleIn}
-                  whileHover={{ y: -5 }}
-                >
-                  <Card className="text-center border-0 shadow-lg hover:shadow-xl transition-all group h-full">
-                    <CardContent className="p-6">
-                      <motion.div
-                        className={`w-14 h-14 mx-auto mb-4 rounded-xl bg-gradient-to-br ${gradients[index]} flex items-center justify-center shadow-lg`}
-                        whileHover={{ rotate: [0, -10, 10, 0] }}
-                      >
-                        <Icon className="h-7 w-7 text-white" />
-                      </motion.div>
-                      <h3 className="font-bold text-lg mb-2">
-                        {feature.title}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        {feature.description}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-       <section className="py-12 md:py-20 bg-transparent">
-        {/* Container restricts width on desktop (max-w-5xl). 
-            px-0 on mobile makes it full width, sm:px-6 adds margins on larger screens.
-          */}
-        <div className="container mx-auto px-0 sm:px-6 lg:px-8 max-w-5xl">
-          <div className="relative overflow-hidden rounded-t-3xl sm:rounded-t-3xl shadow-t-2xl py-16 md:py-20">
-            {/* Background Gradients & Patterns */}
-            <div className="absolute inset-0 bg-gradient-to-br from-[#C2491D] via-[#9E3A15] to-[#7E2E10]" />
-            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzRjMC0yIDItNCAyLTRzMiAyIDIgNGMwIDAtMiAyLTIgMnMtMi0yLTItMnoiLz48L2c+PC9nPjwvc3ZnPg==')] opacity-30" />
-
-            {/* Floating Elements */}
-            <motion.div
-              className="absolute top-10 left-10 w-20 h-20 bg-white/10 rounded-full blur-xl hidden sm:block"
-              animate={{ y: [0, 20, 0], scale: [1, 1.1, 1] }}
-              transition={{ duration: 4, repeat: Infinity }}
-            />
-            <motion.div
-              className="absolute bottom-10 right-10 w-32 h-32 bg-white/10 rounded-full blur-xl hidden sm:block"
-              animate={{ y: [0, -20, 0], scale: [1, 1.2, 1] }}
-              transition={{ duration: 5, repeat: Infinity }}
-            />
-
-            {/* Content */}
-            <div className="container mx-auto px-6 text-center relative z-10">
-              <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6 }}
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/browse"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
               >
-                <motion.div
-                  initial={{ scale: 0 }}
-                  whileInView={{ scale: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ type: "spring", delay: 0.2 }}
-                  className="w-16 h-16 md:w-20 md:h-20 mx-auto mb-6 md:mb-8 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-inner"
-                >
-                  <HomeIcon className="h-8 w-8 md:h-10 md:w-10 text-white" />
-                </motion.div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6 text-white tracking-tight">
-                  Ready to Find Your Perfect Property?
-                </h2>
-                <p className="text-base md:text-xl mb-8 md:mb-10 text-white/90 max-w-2xl mx-auto font-medium">
-                  Join thousands of happy homeowners who found their dream home
-                  with us.
-                </p>
-
-                <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-                  <Link href="/browse" className="w-full sm:w-auto">
-                    <Button
-                      size="lg"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C2491D] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
-                    >
-                      Browse Properties
-                      <ArrowRight className="ml-2 h-5 w-5" />
-                    </Button>
-                  </Link>
-                  <Link href="/contact" className="w-full sm:w-auto">
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base border-2 border-white/40 text-white bg-white/10 hover:bg-white/20 hover:border-white/60 transition-all duration-300 rounded-xl font-bold"
-                    >
-                      Contact Us
-                    </Button>
-                  </Link>
-                </div>
-              </motion.div>
+                Browse properties
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex h-12 items-center rounded-full border border-ink/20 bg-white px-6 text-sm font-semibold text-ink transition-colors hover:border-ink"
+              >
+                Get in touch
+              </Link>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Principles */}
+      <section className="bg-paper py-16 sm:py-24">
+        <div className="container">
+          <div className="grid gap-4 md:grid-cols-3">
+            {PRINCIPLES.map((p, i) => (
+              <motion.div
+                key={p.title}
+                {...reveal}
+                transition={{ ...reveal.transition, delay: i * 0.08 }}
+                className={cn("flex min-h-[260px] flex-col justify-between rounded-panel p-8", p.tone)}
+              >
+                <span className="font-display text-sm tabular-nums opacity-70">{String(i + 1).padStart(2, "0")}</span>
+                <div>
+                  <h2 className="font-display text-3xl font-light tracking-display">{p.title}</h2>
+                  <p className="mt-3 leading-relaxed opacity-80">{p.body}</p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="bg-white py-16 sm:py-24">
+        <div className="container">
+          <motion.div {...reveal} className="max-w-2xl">
+            <p className="eyebrow">How it works</p>
+            <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.25rem)] font-light leading-[1.02] tracking-display text-ink">
+              From a search to a site visit, in three steps.
+            </h2>
+          </motion.div>
+          <ol className="mt-12 grid gap-px overflow-hidden rounded-panel border border-line bg-line md:grid-cols-3">
+            {STEPS.map((s) => (
+              <li key={s.n} className="flex flex-col bg-white p-8">
+                <span className="font-display text-6xl font-light leading-none text-terracotta-600 tabular-nums">{s.n}</span>
+                <h3 className="mt-8 font-display text-2xl font-light text-ink">{s.title}</h3>
+                <p className="mt-2 flex-1 leading-relaxed text-ink-muted">{s.body}</p>
+                <Link
+                  href={s.href}
+                  className="mt-6 inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-ink underline-offset-4 hover:underline"
+                >
+                  {s.cta}
+                  <ArrowUpRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Testimonials */}
+      <section className="bg-paper py-16 sm:py-24" aria-labelledby="stories-heading">
+        <div className="container">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="eyebrow">In their words</p>
+              <h2
+                id="stories-heading"
+                className="mt-4 font-display text-[clamp(2rem,4vw,3.25rem)] font-light leading-[1.02] tracking-display text-ink"
+              >
+                {testimonials.length > 0 ? "What buyers tell us." : "Bought or sold with us?"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              aria-expanded={showForm}
+              className="inline-flex h-12 w-fit items-center gap-2 rounded-full border border-ink px-6 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+            >
+              {showForm ? <X className="h-4 w-4" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+              {showForm ? "Close" : "Share your experience"}
+            </button>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {showForm && (
+              <motion.form
+                key="testimonial-form"
+                onSubmit={handleSubmit}
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.25, ease: EASE }}
+                className="mt-8 grid gap-5 rounded-panel border border-line bg-white p-6 sm:grid-cols-2 sm:p-10"
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="t-name">Name</Label>
+                  <Input id="t-name" autoComplete="name" value={formData.name} onChange={set("name")} required className="h-12 rounded-xl border-line" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="t-email">Email</Label>
+                  <Input id="t-email" type="email" autoComplete="email" value={formData.email} onChange={set("email")} required className="h-12 rounded-xl border-line" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="t-role">You are a</Label>
+                  <Input id="t-role" placeholder="Homeowner, investor, tenant…" value={formData.role} onChange={set("role")} className="h-12 rounded-xl border-line" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="t-location">City</Label>
+                  <Input id="t-location" value={formData.location} onChange={set("location")} className="h-12 rounded-xl border-line" />
+                </div>
+                <fieldset className="space-y-2 sm:col-span-2">
+                  <legend className="text-sm font-medium leading-none">Rating</legend>
+                  <div className="flex gap-1 pt-2">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, rating: n }))}
+                        aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                        aria-pressed={formData.rating === n}
+                        className="rounded-md p-1 transition-transform active:scale-90"
+                      >
+                        <Star
+                          className={cn(
+                            "h-6 w-6",
+                            n <= formData.rating ? "fill-terracotta-600 text-terracotta-600" : "text-line",
+                          )}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="t-text">Your experience</Label>
+                  <textarea
+                    id="t-text"
+                    rows={4}
+                    value={formData.testimonial}
+                    onChange={set("testimonial")}
+                    required
+                    className="w-full rounded-xl border border-line bg-white px-3 py-3 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                  />
+                </div>
+                <div className="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-ink-muted">Reviews are published after our team checks them.</p>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-terracotta-600 px-6 text-sm font-semibold text-white transition-colors hover:bg-terracotta-700 disabled:opacity-60"
+                  >
+                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+                    {submitting ? "Submitting…" : "Submit review"}
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          {testimonials.length > 0 && (
+            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {testimonials.map((t, i) => (
+                <motion.div key={t._id || i} {...reveal} transition={{ ...reveal.transition, delay: Math.min(i, 5) * 0.06 }}>
+                  <Testimonial t={t} />
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Office */}
+      <section className="bg-paper pb-16 sm:pb-24">
+        <div className="container">
+          <motion.div
+            {...reveal}
+            className="grid gap-8 rounded-panel bg-ink p-8 text-white sm:p-12 lg:grid-cols-[1.3fr_1fr] lg:items-end"
+          >
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-white/50">Visit the office</p>
+              <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.25rem)] font-light leading-[1.02] tracking-display">
+                Ready to find your property?
+              </h2>
+              <address className="mt-5 flex gap-3 not-italic leading-relaxed text-white/75">
+                <MapPin className="mt-1 h-5 w-5 shrink-0 text-terracotta-400" aria-hidden />
+                {officeAddress(OFFICE_DEFAULTS)}
+              </address>
+            </div>
+            <div className="flex flex-wrap gap-3 lg:justify-end">
+              <Link
+                href="/browse"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-ink transition-colors hover:bg-terracotta-50"
+              >
+                Browse properties
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex h-12 items-center rounded-full border border-white/30 px-6 text-sm font-semibold text-white transition-colors hover:border-white"
+              >
+                Contact us
+              </Link>
+            </div>
+          </motion.div>
         </div>
       </section>
     </Layout>

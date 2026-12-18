@@ -2,11 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
-import AuroraBackground from '@/components/ui/aceternity/AuroraBackground';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import SeoHead from '@/components/SeoHead';
+import AuthShell, { authButtonClass, authInputClass } from '@/components/auth/AuthShell';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Button } from '@/components/ui/button';
 import { registerUser } from '@/redux/slices/userSlice';
 import { INDIA_CITIES } from '@/redux/slices/propertySlice';
 import { getStateForCity } from '@/lib/indiaCities';
@@ -21,6 +20,8 @@ const registerSchema = z.object({
     city: z.string().min(2, 'City must be at least 2 characters').max(50, 'City is too long'),
     state: z.string().min(2, 'State must be at least 2 characters').max(50, 'State is too long'),
 });
+
+const iconClass = 'pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted';
 
 export default function Register() {
     const router = useRouter();
@@ -79,118 +80,110 @@ export default function Register() {
 
     return (
         <Layout>
-            <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-900 text-white">
-                <AuroraBackground />
-                <div className="grid-overlay" aria-hidden />
-                <div className="container relative mx-auto px-4 py-12">
-                    <Card className="max-w-2xl mx-auto shadow-2xl bg-white/90 backdrop-blur-lg text-foreground animate-soft-up">
-                        <CardHeader className="text-center">
-                            <CardTitle className="text-3xl font-bold">Create Account</CardTitle>
-                            <CardDescription className="text-base">
-                                Join us to find your dream property
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleSubmit} className="space-y-6">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="username">Full Name</Label>
-                                        <div className="relative">
-                                            <User className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                                            <Input
-                                                id="username"
-                                                name="username"
-                                                type="text"
-                                                placeholder="John Doe"
-                                                value={formData.username}
-                                                onChange={handleChange}
-                                                className="pl-10"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
+            <SeoHead title="Create account" description="Create a VSK Estates account to see owner and agent contact details and save listings." />
+            <AuthShell
+                eyebrow="Create account"
+                title="Join VSK Estates."
+                subtitle="A name, a phone number and your city. You will sign in with a one-time code."
+                footer={
+                    <>
+                        Already have an account?{' '}
+                        <Link href="/login" className="font-semibold text-ink underline-offset-4 hover:underline">
+                            Login
+                        </Link>
+                    </>
+                }
+            >
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="space-y-2">
+                        <Label htmlFor="username">Full name</Label>
+                        <div className="relative">
+                            <User className={iconClass} aria-hidden />
+                            <Input
+                                id="username"
+                                name="username"
+                                type="text"
+                                autoComplete="name"
+                                value={formData.username}
+                                onChange={handleChange}
+                                className={`${authInputClass} pl-11`}
+                                required
+                            />
+                        </div>
+                    </div>
 
-                                    <div className="space-y-2">
-                                        <Label htmlFor="phone">Phone Number</Label>
-                                        <div className="relative">
-                                            <Phone className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                                            <Input
-                                                id="phone"
-                                                name="phone"
-                                                type="tel"
-                                                placeholder="10-digit number"
-                                                value={formData.phone}
-                                                onChange={(e) =>
-                                                    setFormData({
-                                                        ...formData,
-                                                        phone: e.target.value.replace(/\D/g, '').slice(0, 10),
-                                                    })
-                                                }
-                                                className="pl-10"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="phone">Phone number</Label>
+                        <div className="relative">
+                            <Phone className={iconClass} aria-hidden />
+                            <Input
+                                id="phone"
+                                name="phone"
+                                type="tel"
+                                inputMode="numeric"
+                                autoComplete="tel-national"
+                                placeholder="10-digit mobile number"
+                                value={formData.phone}
+                                onChange={(e) =>
+                                    setFormData({
+                                        ...formData,
+                                        phone: e.target.value.replace(/\D/g, '').slice(0, 10),
+                                    })
+                                }
+                                className={`${authInputClass} pl-11 tabular-nums`}
+                                required
+                            />
+                        </div>
+                    </div>
 
-                                    <div className="space-y-2">
-                                        <Label htmlFor="city">Preferred City</Label>
-                                        <div className="relative">
-                                            <MapPin className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                                            <select
-                                                id="city"
-                                                name="city"
-                                                value={formData.city}
-                                                onChange={handleChange}
-                                                className="w-full h-11 rounded-md border border-input bg-background px-3 py-2 pl-10 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                            >
-                                                <option value="" disabled>Select your city</option>
-                                                {INDIA_CITIES.map((city) => (
-                                                    <option key={city.name} value={city.name}>
-                                                        {city.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">This will be your default city after login.</p>
-                                    </div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="city">Preferred city</Label>
+                            <div className="relative">
+                                <MapPin className={iconClass} aria-hidden />
+                                <select
+                                    id="city"
+                                    name="city"
+                                    value={formData.city}
+                                    onChange={handleChange}
+                                    className="h-12 w-full appearance-none rounded-xl border border-line bg-white pl-11 pr-3 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                                >
+                                    <option value="" disabled>Select your city</option>
+                                    {INDIA_CITIES.map((city) => (
+                                        <option key={city.name} value={city.name}>
+                                            {city.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
 
-                                    <div className="space-y-2 md:col-span-2">
-                                        <Label htmlFor="state">State</Label>
-                                        <Input
-                                            id="state"
-                                            name="state"
-                                            type="text"
-                                            placeholder="Your state"
-                                            value={formData.state}
-                                            readOnly
-                                            required
-                                            className="bg-muted cursor-not-allowed"
-                                        />
-                                    </div>
-                                </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="state">State</Label>
+                            <Input
+                                id="state"
+                                name="state"
+                                type="text"
+                                placeholder="Set from your city"
+                                value={formData.state}
+                                readOnly
+                                required
+                                className={`${authInputClass} cursor-not-allowed bg-mist`}
+                            />
+                        </div>
+                    </div>
+                    <p className="-mt-2 text-xs text-ink-muted">Your city opens by default after you sign in.</p>
 
-                                <Button type="submit" className="w-full" size="lg" disabled={loading}>
-                                    {loading ? (
-                                        <>
-                                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                            Creating Account...
-                                        </>
-                                    ) : 'Create Account'}
-                                </Button>
-
-                                <div className="text-center">
-                                    <p className="text-sm text-muted-foreground">
-                                        Already have an account?{' '}
-                                        <Link href="/login" className="text-primary font-semibold hover:underline">
-                                            Login
-                                        </Link>
-                                    </p>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
+                    <button type="submit" className={authButtonClass} disabled={loading}>
+                        {loading ? (
+                            <>
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                                Creating account…
+                            </>
+                        ) : 'Create account'}
+                    </button>
+                </form>
+            </AuthShell>
         </Layout>
     );
 }

@@ -1744,7 +1744,7 @@ export default function BrowseProperty() {
 
             {loading || !hasSearched ? (
               activeTab === "projects" ? (
-                <ProjectGridSkeleton variant="row" count={4} />
+                <ProjectGridSkeleton variant={viewMode === "grid" ? "tile" : "row"} count={4} />
               ) : (
                 <div className={viewMode === "grid" ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"}>
                   {Array.from({ length: 6 }).map((_, i) => (

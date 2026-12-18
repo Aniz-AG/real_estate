@@ -1,29 +1,37 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+
+const Bone = ({ className }) => <div className={cn("animate-pulse rounded-md bg-mist", className)} />;
 
 // Mirrors components/ProjectCard.jsx's "tile" and "row" variants.
 export default function ProjectCardSkeleton({ variant = "row" }) {
   if (variant === "tile") {
     return (
-      <div className="h-full overflow-hidden rounded-lg border border-amber-100/70 bg-white">
-        <Skeleton className="h-48 w-full rounded-none" />
-        <div className="p-4 space-y-3">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-8 w-28 rounded-md" />
+      <div className="flex h-full flex-col overflow-hidden rounded-tile border border-line bg-white" aria-hidden>
+        <Bone className="aspect-[4/3] w-full rounded-none" />
+        <div className="space-y-3 p-5">
+          <Bone className="h-7 w-2/3" />
+          <Bone className="h-4 w-1/2" />
+          <div className="flex items-end justify-between border-t border-line pt-4">
+            <Bone className="h-6 w-24" />
+            <Bone className="h-10 w-32 rounded-full" />
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col md:flex-row overflow-hidden rounded-lg border border-gray-200 bg-white">
-      <Skeleton className="w-full md:w-72 h-52 md:h-48 rounded-none" />
-      <div className="flex-1 p-4 space-y-3">
-        <Skeleton className="h-3.5 w-24" />
-        <Skeleton className="h-5 w-3/4" />
-        <Skeleton className="h-4 w-1/3" />
-        <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="h-8 w-32 rounded-md mt-2" />
+    <div className="grid overflow-hidden rounded-tile border border-line bg-white md:grid-cols-[minmax(0,1.1fr)_1fr]" aria-hidden>
+      <Bone className="aspect-[16/10] w-full rounded-none md:aspect-auto md:min-h-[260px]" />
+      <div className="space-y-3 p-5 sm:p-6">
+        <Bone className="h-4 w-28" />
+        <Bone className="h-8 w-3/4" />
+        <Bone className="h-4 w-1/2" />
+        <Bone className="h-4 w-1/3" />
+        <div className="flex items-end justify-between border-t border-line pt-4">
+          <Bone className="h-6 w-24" />
+          <Bone className="h-10 w-32 rounded-full" />
+        </div>
       </div>
     </div>
   );
@@ -31,13 +39,7 @@ export default function ProjectCardSkeleton({ variant = "row" }) {
 
 export function ProjectGridSkeleton({ variant = "row", count = 4 }) {
   return (
-    <div
-      className={
-        variant === "tile"
-          ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
-          : "grid grid-cols-1 lg:grid-cols-2 gap-6"
-      }
-    >
+    <div className={variant === "tile" ? "grid gap-5 sm:grid-cols-2" : "space-y-4"}>
       {Array.from({ length: count }).map((_, i) => (
         <ProjectCardSkeleton key={i} variant={variant} />
       ))}
