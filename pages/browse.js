@@ -810,6 +810,17 @@ export default function BrowseProperty() {
     };
   }, [openDropdown]);
 
+  // The filter sheet is mobile-only: close it if the viewport grows to the
+  // desktop layout, so its overlay can't linger over the sidebar view.
+  useEffect(() => {
+    if (!mobileFiltersOpen || typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const close = () => mq.matches && setMobileFiltersOpen(false);
+    close();
+    mq.addEventListener("change", close);
+    return () => mq.removeEventListener("change", close);
+  }, [mobileFiltersOpen]);
+
   useEffect(() => {
     if (!mobileFiltersOpen || mobileFilterMode === "all") return;
     const t = setTimeout(() => {
