@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import axios from "axios";
@@ -22,13 +23,14 @@ import { formatPriceDisplay } from "@/lib/constants";
 import BuilderStorefrontSkeleton from "@/components/skeletons/BuilderStorefrontSkeleton";
 
 function PropertyTile({ property }) {
-  const mainImage = property.photos?.[0]?.url || "/placeholder-property.jpg";
+  const mainImage = property.photos?.[0]?.url || PLACEHOLDER_IMAGE;
   return (
     <Link href={`/property/${property._id}`}>
       <Card className="h-full overflow-hidden hover:shadow-lg transition-shadow">
         <div className="relative h-44 w-full">
           <img
-            src={mainImage}
+            src={optimizeImage(mainImage, 500)}
+            loading="lazy" decoding="async"
             alt={property.title || "Property"}
             className="w-full h-full object-cover"
           />
@@ -135,7 +137,8 @@ export default function BuilderStorefront() {
             <div className="w-24 h-24 rounded-2xl overflow-hidden bg-white flex items-center justify-center flex-shrink-0 shadow-xl">
               {builder.logo?.url ? (
                 <img
-                  src={builder.logo.url}
+                  src={optimizeImage(builder.logo.url, 300)}
+                  loading="lazy" decoding="async"
                   alt={builder.name}
                   className="w-full h-full object-cover"
                 />

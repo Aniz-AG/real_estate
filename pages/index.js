@@ -37,7 +37,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import Slider from "react-slick";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { formatUsage } from "@/lib/utils";
+import { fetchSiteSettings as getSiteSettings } from "@/lib/siteSettings";
 
 // Animation variants
 const fadeInUp = {
@@ -336,13 +338,9 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
   };
 
   const fetchSiteSettings = async () => {
-    try {
-      const { data } = await axios.get("/api/settings");
-      if (data.success && data.settings?.show_top_cities === false) {
-        setShowTopCities(false);
-      }
-    } catch (error) {
-      console.error("Failed to fetch site settings");
+    const settings = await getSiteSettings();
+    if (settings?.show_top_cities === false) {
+      setShowTopCities(false);
     }
   };
 
@@ -1355,7 +1353,8 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
                         <Link href={`/builders/${builder._id}`} className="group block">
                           <div className="h-28 flex items-center justify-center bg-white border border-gray-100 rounded-2xl shadow-sm group-hover:shadow-xl group-hover:border-[#C4302B]/30 group-hover:-translate-y-1 transition-all duration-300 p-5">
                             <img
-                              src={builder.logo?.url}
+                              src={optimizeImage(builder.logo?.url, 240)}
+                              loading="lazy" decoding="async"
                               alt={builder.name}
                               className="max-w-full max-h-16 object-contain transition-transform duration-300 group-hover:scale-105"
                             />
@@ -1500,7 +1499,8 @@ function PropertyCard({ property, index = 0 }) {
       >
         <div className="relative h-52 overflow-hidden">
           <img
-            src={property.photos[0]?.url || "/placeholder-property.jpg"}
+            src={optimizeImage(property.photos[0]?.url, 600) || PLACEHOLDER_IMAGE}
+            loading="lazy" decoding="async"
             alt={property.address.property_address}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />

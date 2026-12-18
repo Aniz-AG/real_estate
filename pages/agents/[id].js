@@ -10,6 +10,7 @@ import { Mail, Phone, Building2, MapPin, Bed, Bath, Maximize } from 'lucide-reac
 import Link from 'next/link';
 import Loader from '@/components/Loader';
 import { formatLabel } from '@/lib/utils';
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import toast from 'react-hot-toast';
 
 export default function AgentDetails() {
@@ -124,7 +125,8 @@ export default function AgentDetails() {
                                     <Card className="overflow-hidden hover:shadow-lg transition-shadow cursor-pointer">
                                         <div className="aspect-video relative">
                                             <img
-                                                src={property.photos?.[0]?.url || '/placeholder.svg'}
+                                                src={optimizeImage(property.photos?.[0]?.url, 500) || '/placeholder.svg'}
+                                                loading="lazy" decoding="async"
                                                 alt={property.title || 'Property'}
                                                 className="object-cover w-full h-full"
                                             />

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Mail, Phone, MapPin, Send, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { fetchSiteSettings } from "@/lib/siteSettings";
 
 const DEFAULT_SETTINGS = {
   address_line: "",
@@ -30,17 +31,13 @@ export default function Contact() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
   useEffect(() => {
-    axios
-      .get("/api/settings")
-      .then(({ data }) => {
-        if (data.success && data.settings) {
-          const nonEmpty = Object.fromEntries(
-            Object.entries(data.settings).filter(([, v]) => v),
-          );
-          setSettings((prev) => ({ ...prev, ...nonEmpty }));
-        }
-      })
-      .catch(() => {});
+    fetchSiteSettings().then((data) => {
+      if (!data) return;
+      const nonEmpty = Object.fromEntries(
+        Object.entries(data).filter(([, v]) => v),
+      );
+      setSettings((prev) => ({ ...prev, ...nonEmpty }));
+    });
   }, []);
 
   const handleChange = (e) => {

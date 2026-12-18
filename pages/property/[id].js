@@ -53,6 +53,7 @@ import PropertyDetailSkeleton from "@/components/skeletons/PropertyDetailSkeleto
 import toast from "react-hot-toast";
 import { PRICE_UNIT_LABELS } from "@/lib/constants";
 import { formatLabel, formatUsage } from "@/lib/utils";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { userExist } from "@/redux/slices/userSlice";
 
 export default function PropertyDetails() {
@@ -217,10 +218,11 @@ export default function PropertyDetails() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6 sm:mb-8">
           <div className="relative h-64 sm:h-80 lg:h-[500px] rounded-lg overflow-hidden">
             <img
-              src={
+              src={optimizeImage(
                 property.photos[currentImageIndex]?.url ||
-                "/placeholder-property.jpg"
-              }
+                PLACEHOLDER_IMAGE, 1200)}
+              fetchPriority="high"
+              decoding="async"
               alt="Property"
               className="w-full h-full object-cover"
             />
@@ -233,7 +235,8 @@ export default function PropertyDetails() {
                 onClick={() => setCurrentImageIndex(index + 1)}
               >
                 <img
-                  src={photo.url}
+                  src={optimizeImage(photo.url, 500)}
+                  loading="lazy" decoding="async"
                   alt={`Property ${index + 2}`}
                   className="w-full h-full object-cover"
                 />
@@ -256,7 +259,8 @@ export default function PropertyDetails() {
                       <div className="w-14 h-14 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center flex-shrink-0">
                         {property.builder.logo?.url ? (
                           <img
-                            src={property.builder.logo.url}
+                            src={optimizeImage(property.builder.logo.url, 200)}
+                            loading="lazy" decoding="async"
                             alt={property.builder.name}
                             className="w-full h-full object-cover"
                           />

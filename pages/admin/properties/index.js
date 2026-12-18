@@ -317,7 +317,7 @@ export default function ManageProperties() {
                         <img
                           src={
                             property.photos?.[0]?.url ||
-                            "/placeholder-property.jpg"
+                            "/placeholder.svg"
                           }
                           alt={property.address?.property_address}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"

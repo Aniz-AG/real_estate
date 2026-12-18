@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -119,7 +120,8 @@ export default function Insights() {
                       {insight.thumbnail?.url && (
                         <div className="relative h-48 w-full overflow-hidden bg-gray-100">
                           <img
-                            src={insight.thumbnail.url}
+                            src={optimizeImage(insight.thumbnail.url, 600)}
+                            loading="lazy" decoding="async"
                             alt={insight.title}
                             className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
                           />

@@ -16,9 +16,9 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        display: ['"Playfair Display"', "serif"],
-        body: ['"Manrope"', "sans-serif"],
-        grotesk: ['"Space Grotesk"', "sans-serif"],
+        display: ["var(--font-playfair)", "\"Playfair Display\"", "serif"],
+        body: ["var(--font-manrope)", "Manrope", "sans-serif"],
+        grotesk: ["var(--font-grotesk)", "\"Space Grotesk\"", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

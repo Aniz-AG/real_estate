@@ -505,7 +505,7 @@ export default function AdminUsers() {
                                 <img
                                   src={
                                     property.photos?.[0]?.url ||
-                                    "/placeholder-property.jpg"
+                                    "/placeholder.svg"
                                   }
                                   alt={
                                     property.title ||

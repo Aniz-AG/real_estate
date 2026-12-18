@@ -12,6 +12,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
+import { fetchSiteSettings } from "@/lib/siteSettings";
 
 const DEFAULT_SETTINGS = {
   address_line: "",
@@ -25,17 +26,13 @@ const Footer = () => {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
   useEffect(() => {
-    fetch("/api/settings")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.settings) {
-          const nonEmpty = Object.fromEntries(
-            Object.entries(data.settings).filter(([, v]) => v),
-          );
-          setSettings((prev) => ({ ...prev, ...nonEmpty }));
-        }
-      })
-      .catch(() => {});
+    fetchSiteSettings().then((data) => {
+      if (!data) return;
+      const nonEmpty = Object.fromEntries(
+        Object.entries(data).filter(([, v]) => v),
+      );
+      setSettings((prev) => ({ ...prev, ...nonEmpty }));
+    });
   }, []);
 
   const address =

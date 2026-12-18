@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { ArrowRight, Building2, Crown, MapPin, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ const BuilderLogo = ({ logoUrl, name, className = "" }) => (
     className={`w-6 h-6 rounded-full overflow-hidden bg-white/20 flex items-center justify-center flex-shrink-0 ${className}`}
   >
     {logoUrl ? (
-      <img src={logoUrl} alt={name} className="w-full h-full object-cover" />
+      <img src={optimizeImage(logoUrl, 160)} loading="lazy" decoding="async" alt={name} className="w-full h-full object-cover" />
     ) : (
       <Building2 className="h-3.5 w-3.5" />
     )}
@@ -43,7 +44,7 @@ const getTypeLabel = (project) => {
 };
 
 export default function ProjectCard({ project, variant = "row" }) {
-  const mainImage = project.photos?.[0]?.url || "/placeholder-property.jpg";
+  const mainImage = project.photos?.[0]?.url || PLACEHOLDER_IMAGE;
   const location = project.address
     ? `${project.address.city}, ${project.address.state}`
     : "Location on request";
@@ -66,7 +67,8 @@ export default function ProjectCard({ project, variant = "row" }) {
       <Card className="group h-full overflow-hidden border border-amber-100/70 bg-gradient-to-br from-white via-[#FFF7E1] to-[#F8FAFC] shadow-[0_20px_50px_-35px_rgba(120,53,15,0.55)] hover:shadow-[0_30px_70px_-40px_rgba(120,53,15,0.7)] transition-shadow">
         <div className="relative h-48 overflow-hidden">
           <img
-            src={mainImage}
+            src={optimizeImage(mainImage, 700)}
+            loading="lazy" decoding="async"
             alt={title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -154,7 +156,8 @@ export default function ProjectCard({ project, variant = "row" }) {
       <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr]">
         <div className="relative h-56 md:h-full">
           <img
-            src={mainImage}
+            src={optimizeImage(mainImage, 700)}
+            loading="lazy" decoding="async"
             alt={title}
             className="h-full w-full object-cover"
           />

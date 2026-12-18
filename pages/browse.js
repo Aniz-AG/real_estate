@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import React, {
   useEffect,
   useState,
@@ -307,7 +308,7 @@ function PropertyCard({
   onLikeToggle,
   onContactClick,
 }) {
-  const mainImage = property.photos?.[0]?.url || "/placeholder-property.jpg";
+  const mainImage = property.photos?.[0]?.url || PLACEHOLDER_IMAGE;
   const photoCount = property.photos?.length || 0;
   const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
 
@@ -347,8 +348,9 @@ function PropertyCard({
         >
           <Link href={`/property/${property._id}`}>
             <img
-              src={mainImage}
+              src={optimizeImage(mainImage, 600)}
               alt={property.title || "Property"}
+              loading="lazy" decoding="async"
               className="w-full h-full object-cover"
             />
           </Link>
@@ -524,7 +526,8 @@ function PropertyCard({
                   <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center flex-shrink-0">
                     {property.builder.logo?.url ? (
                       <img
-                        src={property.builder.logo.url}
+                        src={optimizeImage(property.builder.logo.url, 200)}
+                        loading="lazy" decoding="async"
                         alt={property.builder.name}
                         className="w-full h-full object-cover"
                       />
@@ -2013,10 +2016,10 @@ export default function BrowseProperty() {
                           >
                             <div className="flex gap-3">
                               <img
-                                src={
+                                src={optimizeImage(
                                   property.photos?.[0]?.url ||
-                                  "/placeholder-property.jpg"
-                                }
+                                  PLACEHOLDER_IMAGE, 200)}
+                                loading="lazy" decoding="async"
                                 alt="Property"
                                 className="w-20 h-20 object-cover rounded-lg flex-shrink-0"
                               />
