@@ -1,11 +1,93 @@
 import React, { useEffect, useState } from "react";
-import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
+import { motion } from "framer-motion";
+import { optimizeImage } from "@/lib/images";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar, ExternalLink, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
 import { InsightGridSkeleton } from "@/components/skeletons/InsightCardSkeleton";
-import Link from "next/link";
+import { cn } from "@/lib/utils";
+
+const EASE = [0.22, 1, 0.36, 1];
+
+const formatDate = (dateString) => {
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", { year: "numeric", month: "short", day: "numeric" });
+};
+
+// Helper to clean up standard RSS descriptions
+const cleanDescription = (html) => {
+  if (!html) return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.body.textContent || "";
+};
+
+// Feed titles arrive double-escaped ("India&amp;#039;s"): decode until stable.
+const decodeTitle = (text) => {
+  let out = text || "";
+  for (let i = 0; i < 3 && /&[#a-z0-9]+;/i.test(out); i += 1) out = cleanDescription(out);
+  return out;
+};
+
+// One card for both admin insights and feed stories. The whole card is the
+// link when there is one (stretched title link).
+function ArticleCard({ title, href, image, date, summary, source, index }) {
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.5, ease: EASE, delay: Math.min(index, 5) * 0.06 }}
+      className="group relative flex h-full flex-col overflow-hidden rounded-tile border border-line bg-white transition-colors hover:border-ink/30 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ink"
+    >
+      {image && (
+        <div className="aspect-[16/10] overflow-hidden bg-mist">
+          <img
+            src={image}
+            loading="lazy"
+            decoding="async"
+            alt=""
+            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+          />
+        </div>
+      )}
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+          {source && <span className="text-terracotta-700">{source}</span>}
+          {source && date && <span aria-hidden>·</span>}
+          {date && <time className="tabular-nums">{date}</time>}
+        </p>
+        <h3 className="mt-3 line-clamp-3 font-display text-xl font-light leading-snug text-ink">
+          {href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="after:absolute after:inset-0 focus-visible:outline-none">
+              {title}
+            </a>
+          ) : (
+            title
+          )}
+        </h3>
+        {summary && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-ink-muted">{summary}</p>}
+        {href && (
+          <span className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-semibold text-ink transition-colors group-hover:text-terracotta-700">
+            Read the article
+            <ArrowUpRight className="h-4 w-4" aria-hidden />
+          </span>
+        )}
+      </div>
+    </motion.article>
+  );
+}
+
+function SectionHead({ eyebrow, title, className }) {
+  return (
+    <div className={cn("mb-8", className)}>
+      <p className="eyebrow">{eyebrow}</p>
+      <h2 className="mt-3 font-display text-[clamp(1.75rem,3.5vw,2.75rem)] font-light leading-[1.05] tracking-display text-ink">
+        {title}
+      </h2>
+    </div>
+  );
+}
 
 export default function Insights() {
   const [articles, setArticles] = useState([]);
@@ -26,7 +108,7 @@ export default function Insights() {
     const fetchNews = async () => {
       try {
         // Using Economic Times India Real Estate RSS feed via RSS2JSON public API
-         const rssUrl = encodeURIComponent(
+        const rssUrl = encodeURIComponent(
           "https://realty.economictimes.indiatimes.com/rss/topstories"
         );
         const response = await fetch(
@@ -34,7 +116,7 @@ export default function Insights() {
         );
 
         if (!response.ok) throw new Error("Failed to fetch news");
-        
+
         const data = await response.json();
         if (data.status === "ok") {
           setArticles(data.items);
@@ -54,224 +136,130 @@ export default function Insights() {
   const topStories = articles.slice(0, 3);
   const otherStories = articles.slice(3, 10); // Limit list to next 7 items for performance
 
-  const formatDate = (dateString) => {
-    const options = { year: "numeric", month: "short", day: "numeric" };
-    return new Date(dateString).toLocaleDateString("en-IN", options);
-  };
-
-  // Helper to clean up standard RSS descriptions
-  const cleanDescription = (html) => {
-    if (!html) return "";
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    return doc.body.textContent || "";
-  };
-
   return (
     <Layout>
       <SeoHead
         title="Real Estate Insights"
         description="Latest news, trends, and market insights for the Indian real estate sector."
       />
-      <div className="font-grotesk min-h-screen bg-[#F7F7F7]">
-        {/* Header Section */}
-        <section className="relative overflow-hidden bg-white border-b border-gray-200">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(194,73,29,0.05),_transparent_60%)]" />
-          <div className="container mx-auto px-4 py-16 relative">
-            <div className="max-w-3xl">
-              <h1
-                className={`font-displaytext-4xl md:text-5xl font-bold text-gray-900`}
-              >
-                Market Insights & News
-              </h1>
-              <p className="mt-4 text-lg text-gray-600">
-                Stay updated with the latest trends, policy changes, and market pulse across the Indian real estate landscape.
-              </p>
-            </div>
-          </div>
-        </section>
 
-        <section className="container mx-auto px-4 py-12">
+      <section className="border-b border-line bg-paper">
+        <div className="container pb-10 pt-10 sm:pb-14 sm:pt-16">
+          <p className="eyebrow">Insights</p>
+          <motion.h1
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EASE }}
+            className="mt-4 max-w-4xl font-display text-[clamp(2.5rem,6vw,4.75rem)] font-light leading-[0.95] tracking-display text-ink"
+          >
+            Market news, <span className="text-terracotta-600">read in a minute.</span>
+          </motion.h1>
+          <p className="mt-6 max-w-xl text-ink-muted">
+            Trends, policy changes and the market pulse across Indian real estate, with notes from our own desk.
+          </p>
+        </div>
+      </section>
+
+      <div className="bg-paper">
+        <div className="container space-y-16 py-12 sm:py-16">
           {adminInsights.length > 0 && (
-            <div className="mb-12">
-              <h2
-                className={`font-displaytext-2xl font-bold text-gray-900 mb-6 flex items-center gap-2`}
-              >
-                Featured Insights
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {adminInsights.map((insight) => {
-                  const CardWrapper = ({ children }) =>
-                    insight.link ? (
-                      <Link
-                        href={insight.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {children}
-                      </Link>
-                    ) : (
-                      <>{children}</>
-                    );
-                  return (
-                    <Card
-                      key={insight._id}
-                      className="group border border-gray-200 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden"
-                    >
-                      {insight.thumbnail?.url && (
-                        <div className="relative h-48 w-full overflow-hidden bg-gray-100">
-                          <img
-                            src={optimizeImage(insight.thumbnail.url, 600)}
-                            loading="lazy" decoding="async"
-                            alt={insight.title}
-                            className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                          />
-                        </div>
-                      )}
-                      <CardHeader className="flex-1">
-                        <div className="flex items-center gap-2 text-xs text-gray-500 mb-3">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {formatDate(insight.createdAt)}
-                        </div>
-                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C2491D] transition-colors">
-                          <CardWrapper>{insight.title}</CardWrapper>
-                        </CardTitle>
-                      </CardHeader>
-                      {insight.description && (
-                        <CardContent>
-                          <p className="text-sm text-gray-600 line-clamp-3 mb-4">
-                            {insight.description}
-                          </p>
-                          {insight.link && (
-                            <Link
-                              href={insight.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2491D] hover:text-[#9E3A15] transition-colors"
-                            >
-                              Read full article <ArrowRight className="h-4 w-4" />
-                            </Link>
-                          )}
-                        </CardContent>
-                      )}
-                    </Card>
-                  );
-                })}
+            <section>
+              <SectionHead eyebrow="From our desk" title="Featured insights" />
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {adminInsights.map((insight, i) => (
+                  <ArticleCard
+                    key={insight._id}
+                    index={i}
+                    title={insight.title}
+                    href={insight.link}
+                    image={insight.thumbnail?.url ? optimizeImage(insight.thumbnail.url, 600) : null}
+                    date={formatDate(insight.createdAt)}
+                    summary={insight.description}
+                    source="VSK Estates"
+                  />
+                ))}
               </div>
-            </div>
+            </section>
           )}
 
           {loading && (
-            <div>
-              <p className="text-sm text-gray-500 mb-4 flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin text-[#C2491D]" />
-                Fetching the latest market insights...
+            <section>
+              <p className="mb-4 flex items-center gap-2 text-sm text-ink-muted">
+                <Loader2 className="h-4 w-4 animate-spin text-terracotta-600" aria-hidden />
+                Fetching the latest market news…
               </p>
               <InsightGridSkeleton count={3} />
-            </div>
+            </section>
           )}
 
           {error && (
-            <div className="rounded-xl border border-terracotta-200 bg-terracotta-50 p-6 text-center text-red-600 max-w-2xl mx-auto">
-              <p className="font-semibold">Unable to load news feed.</p>
-              <p className="text-sm mt-1">{error}</p>
+            <div className="mx-auto max-w-2xl rounded-panel border border-line bg-white p-8 text-center">
+              <p className="font-display text-2xl font-light text-ink">The news feed is not responding right now.</p>
+              <p className="mt-2 text-sm text-ink-muted">Please try again in a little while. ({error})</p>
             </div>
           )}
 
           {!loading && !error && articles.length > 0 && (
             <>
-              {/* Top 3 Stories */}
-              <div className="mb-12">
-                <h2 className={`font-displaytext-2xl font-bold text-gray-900 mb-6 flex items-center gap-2`}>
-                  Top Stories
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <section>
+                <SectionHead eyebrow="Economic Times Realty" title="Top stories" />
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                   {topStories.map((article, index) => (
-                    <Card
-                      key={index}
-                      className="group border border-gray-200 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden"
-                    >
-                      {article.thumbnail && (
-                        <div className="relative h-48 w-full overflow-hidden bg-gray-100">
-                          <img
-                            src={article.thumbnail}
-                            alt={article.title}
-                            className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                          />
-                        </div>
-                      )}
-                      <CardHeader className="flex-1">
-                        <div className="flex items-center gap-2 text-xs text-gray-500 mb-3">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {formatDate(article.pubDate)}
-                        </div>
-                        <CardTitle className="text-lg font-semibold text-gray-900 line-clamp-2 leading-snug group-hover:text-[#C2491D] transition-colors">
-                          <Link href={article.link} target="_blank" rel="noopener noreferrer">
-                            {article.title}
-                          </Link>
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-sm text-gray-600 line-clamp-3 mb-4">
-                          {cleanDescription(article.description)}
-                        </p>
-                        <Link
+                    <ArticleCard
+                      key={article.link || index}
+                      index={index}
+                      title={decodeTitle(article.title)}
+                      href={article.link}
+                      image={article.thumbnail || null}
+                      date={formatDate(article.pubDate)}
+                      summary={decodeTitle(cleanDescription(article.description))}
+                    />
+                  ))}
+                </div>
+              </section>
+
+              {otherStories.length > 0 && (
+                <section>
+                  <SectionHead eyebrow="Also today" title="More market updates" />
+                  <ol className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-white">
+                    {otherStories.map((article, index) => (
+                      <li key={article.link || index}>
+                        <a
                           href={article.link}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2491D] hover:text-[#9E3A15] transition-colors"
+                          className="group flex items-center gap-4 p-4 transition-colors hover:bg-paper sm:gap-6 sm:p-5"
                         >
-                          Read full article <ArrowRight className="h-4 w-4" />
-                        </Link>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Remaining List */}
-              {otherStories.length > 0 && (
-                <div>
-                  <h2 className={`font-displaytext-2xl font-bold text-gray-900 mb-6 border-b border-gray-200 pb-2`}>
-                    More Market Updates
-                  </h2>
-                  <div className="flex flex-col gap-4">
-                    {otherStories.map((article, index) => (
-                      <Link 
-                        href={article.link} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        key={index}
-                        className="group flex flex-col sm:flex-row gap-4 p-4 rounded-xl border border-transparent hover:border-gray-200 hover:bg-white hover:shadow-md transition-all duration-200"
-                      >
-                        {article.thumbnail && (
-                          <div className="hidden sm:block w-32 h-24 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-                            <img
-                              src={article.thumbnail}
-                              alt={article.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                          </div>
-                        )}
-                        <div className="flex-1 flex flex-col justify-center">
-                          <div className="flex items-center gap-2 text-xs text-gray-500 mb-2">
-                            <Calendar className="h-3.5 w-3.5" />
-                            {formatDate(article.pubDate)}
-                          </div>
-                          <h3 className="text-base font-semibold text-gray-900 line-clamp-2 group-hover:text-[#C2491D] transition-colors">
-                            {article.title}
-                          </h3>
-                        </div>
-                        <div className="hidden md:flex items-center text-gray-400 group-hover:text-[#C2491D] transition-colors shrink-0">
-                          <ExternalLink className="h-5 w-5" />
-                        </div>
-                      </Link>
+                          <span className="hidden w-8 shrink-0 font-display text-sm text-ink-muted tabular-nums sm:block">
+                            {String(index + 4).padStart(2, "0")}
+                          </span>
+                          {article.thumbnail && (
+                            <span className="hidden aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-xl bg-mist sm:block">
+                              <img
+                                src={article.thumbnail}
+                                loading="lazy"
+                                decoding="async"
+                                alt=""
+                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                              />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <time className="block text-xs text-ink-muted tabular-nums">{formatDate(article.pubDate)}</time>
+                            <span className="mt-1 line-clamp-2 block font-medium text-ink transition-colors group-hover:text-terracotta-700">
+                              {decodeTitle(article.title)}
+                            </span>
+                          </span>
+                          <ArrowUpRight className="h-5 w-5 shrink-0 text-ink-muted transition-colors group-hover:text-ink" aria-hidden />
+                        </a>
+                      </li>
                     ))}
-                  </div>
-                </div>
+                  </ol>
+                </section>
               )}
             </>
           )}
-        </section>
+        </div>
       </div>
     </Layout>
   );

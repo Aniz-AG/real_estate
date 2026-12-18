@@ -288,7 +288,7 @@ const Navbar = () => {
                   )}
                 >
                   <MapPin className="h-3.5 w-3.5" />
-                  <span className="max-w-[9rem] truncate">{selectedCity || "Select city"}</span>
+                  <span className="max-w-[9rem] truncate">{selectedCity || "All cities"}</span>
                   <ChevronDown
                     className={cn("h-3.5 w-3.5 transition-transform", activeDropdown === "city" && "rotate-180")}
                   />
@@ -505,7 +505,7 @@ const Navbar = () => {
               <div>
                 <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
                   <MapPin className="h-4 w-4 text-terracotta-600" />
-                  {selectedCity ? `City: ${selectedCity}` : "Select city"}
+                  {selectedCity ? `City: ${selectedCity}` : "City: All cities"}
                 </p>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />

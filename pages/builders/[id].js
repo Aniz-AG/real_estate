@@ -1,58 +1,16 @@
 import { useState, useEffect } from "react";
-import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
+import { optimizeImage } from "@/lib/images";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import axios from "axios";
+import { AnimatePresence, motion } from "framer-motion";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import {
-  Building2,
-  Globe,
-  Phone,
-  Mail,
-  Crown,
-  Loader2,
-  Bed,
-  Bath,
-  Maximize,
-  MapPin,
-} from "lucide-react";
-import { formatPriceDisplay } from "@/lib/constants";
+import { Building2, Globe, Phone, Mail, Crown, Loader2, MapPin } from "lucide-react";
+import { ListingCard } from "@/components/property/PropertyCard";
 import BuilderStorefrontSkeleton from "@/components/skeletons/BuilderStorefrontSkeleton";
 
-function PropertyTile({ property }) {
-  const mainImage = property.photos?.[0]?.url || PLACEHOLDER_IMAGE;
-  return (
-    <Link href={`/property/${property._id}`}>
-      <Card className="h-full overflow-hidden hover:shadow-lg transition-shadow">
-        <div className="relative h-44 w-full">
-          <img
-            src={optimizeImage(mainImage, 500)}
-            loading="lazy" decoding="async"
-            alt={property.title || "Property"}
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <CardContent className="p-4">
-          <h3 className="font-semibold text-sm text-gray-800 line-clamp-1">
-            {property.title ||
-              `${property.bhk_type || ""} ${property.property_type?.replace(/_/g, " ")}`}
-          </h3>
-          <p className="text-xs text-gray-500 flex items-center gap-1 mt-1">
-            <MapPin className="h-3 w-3" />
-            {property.address?.locality || property.address?.city}
-          </p>
-          <p className="text-base font-bold text-primary mt-2">
-            {property.price_text ||
-              formatPriceDisplay(property.price, property.price_max)}
-          </p>
-        </CardContent>
-      </Card>
-    </Link>
-  );
-}
+const EASE = [0.22, 1, 0.36, 1];
 
 export default function BuilderStorefront() {
   const router = useRouter();
@@ -113,12 +71,27 @@ export default function BuilderStorefront() {
   if (notFound || !builder) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-16 text-center">
-          <h2 className="text-2xl font-bold">Builder not found</h2>
+        <div className="container py-24 text-center">
+          <Building2 className="mx-auto h-10 w-10 text-ink-muted" aria-hidden />
+          <h1 className="mt-4 font-display text-4xl font-light text-ink">Builder not found.</h1>
+          <p className="mt-2 text-ink-muted">This profile may have been removed.</p>
+          <Link
+            href="/new-projects"
+            className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-sm font-semibold text-white"
+          >
+            See new projects
+          </Link>
         </div>
       </Layout>
     );
   }
+
+  const contacts = [
+    builder.city && { key: "city", Icon: MapPin, label: builder.city },
+    builder.website && { key: "web", Icon: Globe, label: "Website", href: builder.website, external: true },
+    builder.phone && { key: "phone", Icon: Phone, label: builder.phone, href: `tel:${builder.phone}` },
+    builder.email && { key: "email", Icon: Mail, label: builder.email, href: `mailto:${builder.email}` },
+  ].filter(Boolean);
 
   return (
     <Layout>
@@ -130,65 +103,75 @@ export default function BuilderStorefront() {
         }
       />
 
-      {/* Storefront Header */}
-      <section className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white py-12">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-            <div className="w-24 h-24 rounded-2xl overflow-hidden bg-white flex items-center justify-center flex-shrink-0 shadow-xl">
-              {builder.logo?.url ? (
-                <img
-                  src={optimizeImage(builder.logo.url, 300)}
-                  loading="lazy" decoding="async"
-                  alt={builder.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <Building2 className="h-10 w-10 text-slate-400" />
-              )}
-            </div>
-            <div className="text-center sm:text-left flex-1">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-bold">
-                  {builder.name}
-                </h1>
-                {builder.is_premium && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1 text-xs font-semibold text-slate-900">
-                    <Crown className="h-3.5 w-3.5" /> Premium Partner
-                  </span>
+      {/* Storefront header */}
+      <section className="bg-paper">
+        <div className="container pt-6 sm:pt-10">
+          <div className="rounded-panel bg-ink p-6 text-white sm:p-10">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+              <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-tile bg-white sm:h-24 sm:w-24">
+                {builder.logo?.url ? (
+                  <img
+                    src={optimizeImage(builder.logo.url, 300)}
+                    decoding="async"
+                    alt={builder.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Building2 className="h-10 w-10 text-ink-muted" aria-hidden />
                 )}
               </div>
-              {builder.description && (
-                <p className="text-slate-300 mt-2 max-w-2xl">
-                  {builder.description}
-                </p>
-              )}
-              <div className="flex items-center justify-center sm:justify-start flex-wrap gap-4 mt-4 text-sm text-slate-300">
-                <span>{total} Active Listing{total !== 1 ? "s" : ""}</span>
-                {builder.city && (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="h-4 w-4" /> {builder.city}
-                  </span>
-                )}
-                {builder.website && (
-                  <a
-                    href={builder.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 hover:text-white"
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] uppercase tracking-[0.18em] text-white/50">Builder</p>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <motion.h1
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, ease: EASE }}
+                    className="font-display text-[clamp(2rem,5vw,3.5rem)] font-light leading-none tracking-display"
                   >
-                    <Globe className="h-4 w-4" /> Website
-                  </a>
+                    {builder.name}
+                  </motion.h1>
+                  {builder.is_premium && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink">
+                      <Crown className="h-3.5 w-3.5 text-terracotta-600" aria-hidden /> Premium partner
+                    </span>
+                  )}
+                </div>
+                {builder.description && <p className="mt-4 max-w-2xl leading-relaxed text-white/70">{builder.description}</p>}
+                {contacts.length > 0 && (
+                  <ul className="mt-6 flex flex-wrap gap-2 text-sm">
+                    {contacts.map(({ key, Icon, label, href, external }) => {
+                      const inner = (
+                        <>
+                          <Icon className="h-4 w-4 shrink-0 text-terracotta-400" aria-hidden />
+                          <span className="truncate">{label}</span>
+                        </>
+                      );
+                      const cls = "inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-white/85";
+                      return (
+                        <li key={key} className="max-w-full">
+                          {href ? (
+                            <a
+                              href={href}
+                              {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                              className={`${cls} transition-colors hover:border-white hover:text-white`}
+                            >
+                              {inner}
+                            </a>
+                          ) : (
+                            <span className={cls}>{inner}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-                {builder.phone && (
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-4 w-4" /> {builder.phone}
-                  </span>
-                )}
-                {builder.email && (
-                  <span className="inline-flex items-center gap-1">
-                    <Mail className="h-4 w-4" /> {builder.email}
-                  </span>
-                )}
+              </div>
+              <div className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:text-right">
+                <span className="font-display text-6xl font-light leading-none tabular-nums">
+                  {String(total).padStart(2, "0")}
+                </span>
+                <span className="text-sm text-white/60">active {total === 1 ? "listing" : "listings"}</span>
               </div>
             </div>
           </div>
@@ -196,40 +179,53 @@ export default function BuilderStorefront() {
       </section>
 
       {/* Listings */}
-      <section className="container mx-auto px-4 py-10">
-        <h2 className="text-xl font-bold text-gray-800 mb-6">
-          Projects & Listings by {builder.name}
-        </h2>
-        {properties.length === 0 ? (
-          <p className="text-muted-foreground text-center py-16">
-            No active listings from this builder right now.
-          </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {properties.map((property) => (
-                <PropertyTile key={property._id} property={property} />
-              ))}
+      <section className="bg-paper py-10 sm:py-14">
+        <div className="container">
+          <h2 className="mb-6 font-display text-3xl font-light tracking-display text-ink">
+            Projects &amp; listings by {builder.name}
+          </h2>
+          {properties.length === 0 ? (
+            <div className="rounded-panel border border-line bg-white p-10 text-center text-ink-muted">
+              No active listings from this builder right now.
             </div>
-            {hasMore && (
-              <div className="flex justify-center mt-8">
-                <Button
-                  variant="outline"
-                  onClick={() => fetchPage(page + 1, false)}
-                  disabled={loadingMore}
-                >
-                  {loadingMore ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Loading...
-                    </>
-                  ) : (
-                    "Load More"
-                  )}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
+          ) : (
+            <>
+              <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {properties.map((property, i) => (
+                    <motion.div
+                      key={property._id}
+                      layout
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE, delay: Math.min(i % 12, 8) * 0.03 } }}
+                      className="h-full"
+                    >
+                      <ListingCard property={property} className="h-full" />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+              {hasMore && (
+                <div className="mt-10 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => fetchPage(page + 1, false)}
+                    disabled={loadingMore}
+                    className="inline-flex h-12 items-center gap-2 rounded-full border border-ink px-6 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white disabled:opacity-60"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…
+                      </>
+                    ) : (
+                      "Load more"
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </section>
     </Layout>
   );

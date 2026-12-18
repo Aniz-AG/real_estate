@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import Layout from '@/components/Layout';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import SeoHead from '@/components/SeoHead';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Mail, Phone, MapPin, Building2 } from 'lucide-react';
+import { Mail, Phone, MapPin, ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
-import Loader from '@/components/Loader';
 import toast from 'react-hot-toast';
 
 export default function Agents() {
@@ -30,79 +28,94 @@ export default function Agents() {
 
     return (
         <Layout>
-            <div className="bg-gradient-to-br from-blue-600 to-primary text-white py-20">
-                <div className="container mx-auto px-4 text-center">
-                    <h1 className="text-4xl md:text-5xl font-bold mb-6">Meet Our Agents</h1>
-                    <p className="text-xl md:text-2xl max-w-3xl mx-auto text-blue-100">
-                        Professional real estate experts ready to help you find your dream property
-                    </p>
+            <SeoHead title="Agents" description="Real estate agents listing properties on VSK Estates." />
+            <section className="border-b border-line bg-paper">
+                <div className="container pb-10 pt-10 sm:pb-14 sm:pt-16">
+                    <p className="eyebrow">Agents</p>
+                    <h1 className="mt-4 max-w-4xl font-display text-[clamp(2.5rem,6vw,4.75rem)] font-light leading-[0.95] tracking-display text-ink">
+                        The people behind <span className="text-terracotta-600">the listings.</span>
+                    </h1>
                 </div>
-            </div>
+            </section>
 
-            <div className="container mx-auto px-4 py-16">
-                {loading ? (
-                    <Loader />
-                ) : agents && agents.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                        {agents.map((agent) => (
-                            <AgentCard key={agent._id} agent={agent} />
-                        ))}
-                    </div>
-                ) : (
-                    <Card>
-                        <CardContent className="p-12 text-center">
-                            <p className="text-lg text-muted-foreground">No agents found</p>
-                        </CardContent>
-                    </Card>
-                )}
-            </div>
+            <section className="bg-paper py-10 sm:py-14">
+                <div className="container">
+                    {loading ? (
+                        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                            {Array.from({ length: 3 }).map((_, i) => (
+                                <div key={i} className="h-72 animate-pulse rounded-tile bg-mist" />
+                            ))}
+                        </div>
+                    ) : agents && agents.length > 0 ? (
+                        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                            {agents.map((agent) => (
+                                <AgentCard key={agent._id} agent={agent} />
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="rounded-panel border border-line bg-white p-12 text-center text-ink-muted">No agents found.</div>
+                    )}
+                </div>
+            </section>
         </Layout>
     );
 }
 
 function AgentCard({ agent }) {
     return (
-        <Card className="hover:shadow-2xl transition-shadow">
-            <CardContent className="p-6">
-                <div className="text-center mb-6">
-                    <Avatar className="h-24 w-24 mx-auto mb-4">
-                        <AvatarImage src={agent.photo?.url} alt={agent.username} />
-                        <AvatarFallback className="text-2xl">
-                            {agent.username?.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                    </Avatar>
-                    <h3 className="text-2xl font-bold mb-1">{agent.username}</h3>
-                    <p className="text-primary font-semibold">Real Estate Agent</p>
+        <article className="flex flex-col rounded-tile border border-line bg-white p-6">
+            <div className="flex items-center gap-4">
+                <Avatar className="h-16 w-16">
+                    <AvatarImage src={agent.photo?.url} alt={agent.username} />
+                    <AvatarFallback className="bg-ink font-display text-2xl text-white">
+                        {agent.username?.charAt(0).toUpperCase()}
+                    </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                    <h2 className="truncate font-display text-2xl font-light text-ink">{agent.username}</h2>
+                    <p className="text-sm text-ink-muted">Real estate agent</p>
                 </div>
+            </div>
 
-                <div className="space-y-3 mb-6">
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                        <Mail className="h-4 w-4 text-primary flex-shrink-0" />
+            <ul className="mt-6 space-y-2.5 text-sm text-ink-soft">
+                {agent.email && (
+                    <li className="flex items-center gap-3">
+                        <Mail className="h-4 w-4 shrink-0 text-terracotta-600" aria-hidden />
                         <span className="truncate">{agent.email}</span>
-                    </div>
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                        <Phone className="h-4 w-4 text-primary flex-shrink-0" />
-                        <span>{agent.phone}</span>
-                    </div>
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                        <MapPin className="h-4 w-4 text-primary flex-shrink-0" />
-                        <span>{agent.city}, {agent.state}</span>
-                    </div>
-                </div>
+                    </li>
+                )}
+                {agent.phone && (
+                    <li className="flex items-center gap-3">
+                        <Phone className="h-4 w-4 shrink-0 text-terracotta-600" aria-hidden />
+                        <span className="tabular-nums">{agent.phone}</span>
+                    </li>
+                )}
+                {(agent.city || agent.state) && (
+                    <li className="flex items-center gap-3">
+                        <MapPin className="h-4 w-4 shrink-0 text-terracotta-600" aria-hidden />
+                        <span>{[agent.city, agent.state].filter(Boolean).join(', ')}</span>
+                    </li>
+                )}
+            </ul>
 
-                <div className="space-y-2">
-                    <Link href={`/agents/${agent._id}`}>
-                        <Button className="w-full" size="lg">
-                            <Building2 className="h-4 w-4 mr-2" />
-                            View Properties
-                        </Button>
-                    </Link>
-                    <Button variant="outline" className="w-full" size="lg">
-                        <Phone className="h-4 w-4 mr-2" />
-                        Contact Agent
-                    </Button>
-                </div>
-            </CardContent>
-        </Card>
+            <div className="mt-6 flex gap-2 border-t border-line pt-5">
+                <Link
+                    href={`/agents/${agent._id}`}
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-white transition-colors hover:bg-terracotta-600"
+                >
+                    View properties
+                    <ArrowUpRight className="h-4 w-4" aria-hidden />
+                </Link>
+                {agent.phone && (
+                    <a
+                        href={`tel:${agent.phone}`}
+                        className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-ink/20 px-4 text-sm font-semibold text-ink transition-colors hover:border-ink"
+                    >
+                        <Phone className="h-4 w-4" aria-hidden />
+                        Call
+                    </a>
+                )}
+            </div>
+        </article>
     );
 }

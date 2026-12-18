@@ -3,14 +3,9 @@ import { useRouter } from 'next/router';
 import axios from 'axios';
 import Layout from '@/components/Layout';
 import SeoHead from '@/components/SeoHead';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Mail, Phone, Building2, MapPin, Bed, Bath, Maximize } from 'lucide-react';
-import Link from 'next/link';
-import Loader from '@/components/Loader';
-import { formatLabel } from '@/lib/utils';
-import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
+import { Mail, Phone, MapPin } from 'lucide-react';
+import { ListingCard, ListingCardSkeleton } from '@/components/property/PropertyCard';
 import toast from 'react-hot-toast';
 
 export default function AgentDetails() {
@@ -51,8 +46,15 @@ export default function AgentDetails() {
     if (loading) {
         return (
             <Layout>
-                <div className="flex items-center justify-center min-h-[60vh]">
-                    <Loader />
+                <div className="bg-paper">
+                    <div className="container space-y-10 py-10">
+                        <div className="h-40 animate-pulse rounded-panel bg-mist" />
+                        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                            {Array.from({ length: 3 }).map((_, i) => (
+                                <ListingCardSkeleton key={i} />
+                            ))}
+                        </div>
+                    </div>
                 </div>
             </Layout>
         );
@@ -61,8 +63,8 @@ export default function AgentDetails() {
     if (!agent) {
         return (
             <Layout>
-                <div className="flex items-center justify-center min-h-[60vh]">
-                    <p className="text-xl text-muted-foreground">Agent not found</p>
+                <div className="container py-24 text-center">
+                    <h1 className="font-display text-4xl font-light text-ink">Agent not found.</h1>
                 </div>
             </Layout>
         );
@@ -74,99 +76,63 @@ export default function AgentDetails() {
                 title={`${agent.username} - Real Estate Agent`}
                 description={`View properties by ${agent.username}`}
             />
-            <div className="container mx-auto px-4 py-12">
-                {/* Agent Info Card */}
-                <Card className="mb-12 shadow-xl">
-                    <CardContent className="p-8">
-                        <div className="flex flex-col md:flex-row items-center gap-8">
-                            <Avatar className="w-32 h-32">
-                                <AvatarImage src={agent.photo?.url} alt={agent.username} />
-                                <AvatarFallback className="text-4xl">
-                                    {agent.username?.charAt(0).toUpperCase()}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div className="text-center md:text-left flex-1">
-                                <h1 className="text-3xl font-bold mb-2">{agent.username}</h1>
-                                <p className="text-muted-foreground mb-4">Real Estate Agent</p>
-                                <div className="flex flex-wrap gap-4 justify-center md:justify-start">
-                                    <div className="flex items-center gap-2">
-                                        <Mail className="h-4 w-4 text-primary" />
-                                        <span>{agent.email}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <Phone className="h-4 w-4 text-primary" />
-                                        <span>{agent.phone}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <MapPin className="h-4 w-4 text-primary" />
-                                        <span>{agent.city}, {agent.state}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="text-center">
-                                <div className="text-4xl font-bold text-primary">{properties.length}</div>
-                                <div className="text-muted-foreground">Properties Listed</div>
-                            </div>
+            <div className="bg-paper">
+                <div className="container py-6 sm:py-10">
+                    <section className="flex flex-col gap-6 rounded-panel bg-ink p-6 text-white sm:flex-row sm:items-center sm:p-10">
+                        <Avatar className="h-24 w-24">
+                            <AvatarImage src={agent.photo?.url} alt={agent.username} />
+                            <AvatarFallback className="bg-white font-display text-4xl text-ink">
+                                {agent.username?.charAt(0).toUpperCase()}
+                            </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-[11px] uppercase tracking-[0.18em] text-white/50">Real estate agent</p>
+                            <h1 className="mt-2 font-display text-[clamp(2rem,5vw,3.25rem)] font-light leading-none tracking-display">{agent.username}</h1>
+                            <ul className="mt-5 flex flex-wrap gap-2 text-sm">
+                                {agent.email && (
+                                    <li>
+                                        <a href={`mailto:${agent.email}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-white/85 hover:border-white">
+                                            <Mail className="h-4 w-4 text-terracotta-400" aria-hidden />
+                                            {agent.email}
+                                        </a>
+                                    </li>
+                                )}
+                                {agent.phone && (
+                                    <li>
+                                        <a href={`tel:${agent.phone}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-white/85 tabular-nums hover:border-white">
+                                            <Phone className="h-4 w-4 text-terracotta-400" aria-hidden />
+                                            {agent.phone}
+                                        </a>
+                                    </li>
+                                )}
+                                {(agent.city || agent.state) && (
+                                    <li className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-white/85">
+                                        <MapPin className="h-4 w-4 text-terracotta-400" aria-hidden />
+                                        {[agent.city, agent.state].filter(Boolean).join(', ')}
+                                    </li>
+                                )}
+                            </ul>
                         </div>
-                    </CardContent>
-                </Card>
+                        <div className="flex items-baseline gap-2 sm:flex-col sm:items-end">
+                            <span className="font-display text-6xl font-light leading-none tabular-nums">{String(properties.length).padStart(2, '0')}</span>
+                            <span className="text-sm text-white/60">{properties.length === 1 ? 'property listed' : 'properties listed'}</span>
+                        </div>
+                    </section>
 
-                {/* Agent's Properties */}
-                <div>
-                    <h2 className="text-2xl font-bold mb-6">Properties by {agent.username}</h2>
-                    {properties.length === 0 ? (
-                        <p className="text-center text-muted-foreground py-12">
-                            No properties listed by this agent yet.
-                        </p>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {properties.map((property) => (
-                                <Link key={property._id} href={`/property/${property._id}`}>
-                                    <Card className="overflow-hidden hover:shadow-lg transition-shadow cursor-pointer">
-                                        <div className="aspect-video relative">
-                                            <img
-                                                src={optimizeImage(property.photos?.[0]?.url, 500) || '/placeholder.svg'}
-                                                loading="lazy" decoding="async"
-                                                alt={property.title || 'Property'}
-                                                className="object-cover w-full h-full"
-                                            />
-                                            <div className="absolute top-3 left-3">
-                                                <span className={`px-3 py-1 rounded-full text-xs font-medium ${property.status === 'available'
-                                                        ? 'bg-green-500 text-white'
-                                                        : 'bg-red-500 text-white'
-                                                    }`}>
-                                                    {formatLabel(property.status)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <CardContent className="p-4">
-                                            <div className="text-2xl font-bold text-primary mb-2">
-                                                ₹{property.price?.toLocaleString()}
-                                            </div>
-                                            <p className="text-sm text-muted-foreground mb-3">
-                                                <MapPin className="inline h-4 w-4 mr-1" />
-                                                {property.address?.city}, {property.address?.state}
-                                            </p>
-                                            <div className="flex gap-4 text-sm text-muted-foreground">
-                                                <span className="flex items-center gap-1">
-                                                    <Bed className="h-4 w-4" />
-                                                    {property.nums_bedrooms} Beds
-                                                </span>
-                                                <span className="flex items-center gap-1">
-                                                    <Bath className="h-4 w-4" />
-                                                    {property.nums_bathrooms} Baths
-                                                </span>
-                                                <span className="flex items-center gap-1">
-                                                    <Maximize className="h-4 w-4" />
-                                                    {property.square_feet} sqft
-                                                </span>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                </Link>
-                            ))}
-                        </div>
-                    )}
+                    <section className="mt-10">
+                        <h2 className="mb-6 font-display text-3xl font-light tracking-display text-ink">Properties by {agent.username}</h2>
+                        {properties.length === 0 ? (
+                            <div className="rounded-panel border border-line bg-white p-10 text-center text-ink-muted">
+                                No properties listed by this agent yet.
+                            </div>
+                        ) : (
+                            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                                {properties.map((property) => (
+                                    <ListingCard key={property._id} property={property} className="h-full" />
+                                ))}
+                            </div>
+                        )}
+                    </section>
                 </div>
             </div>
         </Layout>
