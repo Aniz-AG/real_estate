@@ -274,6 +274,7 @@ export default function EditProperty() {
     if (id && isAuthenticated && user?.role === "admin") {
       fetchProperty();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [id, isAuthenticated, user]);
 
   useEffect(() => {

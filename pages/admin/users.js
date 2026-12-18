@@ -160,6 +160,7 @@ export default function AdminUsers() {
     if (isAuthenticated && user?.role === "admin") {
       fetchUsers();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [isAuthenticated, user, page, debouncedSearch]);
 
   const fetchUsers = async () => {
@@ -173,12 +174,10 @@ export default function AdminUsers() {
         },
       );
       const data = await res.json();
-      console.log("Users API response:", data);
       if (data.success) {
         setUsers(data.users || []);
         setTotalPages(data.totalPages || 1);
         setTotal(data.total || 0);
-        console.log("Users set:", data.users);
       } else {
         setError(data.message || "Failed to fetch users");
       }
@@ -231,7 +230,6 @@ export default function AdminUsers() {
         body: JSON.stringify({ userId, role: newRole }),
       });
       const data = await res.json();
-      console.log(data);
       if (data.success) {
         setUsers(
           users.map((u) => (u._id === userId ? { ...u, role: newRole } : u)),

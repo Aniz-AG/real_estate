@@ -34,11 +34,12 @@ export default function Register() {
         }
     }, [isAuthenticated, router]);
 
+    const { selectedCity } = useSelector((state) => state.property);
     const [formData, setFormData] = useState({
         username: '',
         phone: '',
-        city: 'Jaipur',
-        state: getStateForCity('Jaipur') || '',
+        city: selectedCity || '',
+        state: getStateForCity(selectedCity) || '',
     });
 
     // Don't render if authenticated
@@ -142,6 +143,7 @@ export default function Register() {
                                                 onChange={handleChange}
                                                 className="w-full h-11 rounded-md border border-input bg-background px-3 py-2 pl-10 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                             >
+                                                <option value="" disabled>Select your city</option>
                                                 {INDIA_CITIES.map((city) => (
                                                     <option key={city.name} value={city.name}>
                                                         {city.name}

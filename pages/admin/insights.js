@@ -82,6 +82,7 @@ export default function AdminInsights() {
     if (mounted && isAuthenticated && user?.role === "admin") {
       fetchInsights();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [mounted, isAuthenticated, user]);
 
   const fetchInsights = async () => {

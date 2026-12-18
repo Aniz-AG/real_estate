@@ -17,7 +17,7 @@ const handleRegister = async (req, res) => {
         const { username, phone, city, state } = req.body;
 
         // Validation
-        if (!username || !phone || !state) {
+        if (!username || !phone || !city || !state) {
             return res.status(400).json({
                 success: false,
                 message: 'All fields are required'
@@ -38,7 +38,7 @@ const handleRegister = async (req, res) => {
         const user = await User.create({
             username,
             phone,
-            city: city || 'Jaipur',
+            city,
             state,
         });
 

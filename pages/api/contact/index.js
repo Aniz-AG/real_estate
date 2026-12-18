@@ -1,6 +1,7 @@
 import { connectDB } from '@/lib/db';
 import { Contact } from '@/models/ContactModel';
 import { asyncHandler } from '@/lib/helpers';
+import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -13,6 +14,10 @@ export default async function handler(req, res) {
 }
 
 const createContact = asyncHandler(async (req, res) => {
+    if (!rateLimit(`contact:${getClientIp(req)}`, { limit: 5, windowMs: 60 * 60 * 1000 })) {
+        return tooMany(res, 'Too many messages sent. Please try again later.');
+    }
+
     const { name, email, phone, message } = req.body;
 
     if (!name || !email || !phone || !message) {

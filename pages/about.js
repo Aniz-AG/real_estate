@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Building2,
   Users,
   Award,
   TrendingUp,
@@ -26,7 +25,7 @@ import {
   Clock,
   Handshake,
 } from "lucide-react";
-import { motion, useInView, useScroll, useTransform } from "framer-motion";
+import { motion, useScroll, useTransform } from "framer-motion";
 import Link from "next/link";
 import axios from "axios";
 
@@ -47,67 +46,6 @@ const staggerContainer = {
 const scaleIn = {
   hidden: { opacity: 0, scale: 0.8 },
   visible: { opacity: 1, scale: 1, transition: { duration: 0.5 } },
-};
-
-// Animated counter hook
-const useCounter = (end, duration = 2000) => {
-  const [count, setCount] = useState(0);
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true });
-
-  useEffect(() => {
-    if (!isInView) return;
-
-    let startTime;
-    const numericEnd = parseInt(end.replace(/[^0-9]/g, ""));
-
-    const animate = (currentTime) => {
-      if (!startTime) startTime = currentTime;
-      const progress = Math.min((currentTime - startTime) / duration, 1);
-      setCount(Math.floor(progress * numericEnd));
-      if (progress < 1) requestAnimationFrame(animate);
-    };
-
-    requestAnimationFrame(animate);
-  }, [isInView, end, duration]);
-
-  return { count, ref };
-};
-
-// Stat Card Component - extracted to properly use hooks
-const StatCard = ({ stat, index }) => {
-  const { count, ref } = useCounter(stat.value);
-  const suffix = stat.value.includes("+")
-    ? "+"
-    : stat.value.includes("%")
-      ? "%"
-      : "";
-
-  return (
-    <motion.div key={index} variants={scaleIn} whileHover={{ y: -5 }}>
-      <Card
-        className="text-center border-0 shadow-lg hover:shadow-xl transition-all overflow-hidden group"
-        ref={ref}
-      >
-        <div
-          className={`absolute inset-0 bg-gradient-to-br ${stat.gradient} opacity-0 group-hover:opacity-5 transition-opacity`}
-        />
-        <CardContent className="pt-8 pb-6 relative">
-          <motion.div
-            className={`w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br ${stat.gradient} flex items-center justify-center shadow-lg`}
-            whileHover={{ rotate: [0, -10, 10, 0] }}
-          >
-            <Building2 className="h-8 w-8 text-white" />
-          </motion.div>
-          <h3 className="text-4xl font-bold mb-2 bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">
-            {count}
-            {suffix}
-          </h3>
-          <p className="text-muted-foreground">{stat.label}</p>
-        </CardContent>
-      </Card>
-    </motion.div>
-  );
 };
 
 // Testimonial Card Component
@@ -223,29 +161,6 @@ export default function About({ initialTestimonials = [] }) {
       setSubmitting(false);
     }
   };
-
-  const stats = [
-    {
-      value: "10,000+",
-      label: "Properties Listed",
-      gradient: "from-cyan-500 to-blue-500",
-    },
-    {
-      value: "5,000+",
-      label: "Happy Clients",
-      gradient: "from-violet-500 to-purple-500",
-    },
-    {
-      value: "500+",
-      label: "Expert Agents",
-      gradient: "from-pink-500 to-rose-500",
-    },
-    {
-      value: "98%",
-      label: "Success Rate",
-      gradient: "from-amber-500 to-orange-500",
-    },
-  ];
 
   const values = [
     {
@@ -429,25 +344,6 @@ export default function About({ initialTestimonials = [] }) {
         </motion.div>
       </section>
 
-      {/* Stats Section */}
-      <section className="py-20 bg-white relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 via-blue-500 to-violet-500" />
-        <div className="container mx-auto px-4">
-          <motion.div
-            className="grid grid-cols-2 md:grid-cols-4 gap-6"
-            variants={staggerContainer}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-          >
-            {stats.map((stat, index) => (
-              <StatCard key={index} stat={stat} index={index} />
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-    
       {/* Why Choose Us */}
       <section className="py-20 bg-white">
         <div className="container mx-auto px-4">

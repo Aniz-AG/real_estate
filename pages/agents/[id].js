@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Mail, Phone, Building2, MapPin, Bed, Bath, Maximize } from 'lucide-react';
 import Link from 'next/link';
 import Loader from '@/components/Loader';
+import { formatLabel } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 export default function AgentDetails() {
@@ -123,7 +124,7 @@ export default function AgentDetails() {
                                     <Card className="overflow-hidden hover:shadow-lg transition-shadow cursor-pointer">
                                         <div className="aspect-video relative">
                                             <img
-                                                src={property.photos?.[0]?.url || '/placeholder.jpg'}
+                                                src={property.photos?.[0]?.url || '/placeholder.svg'}
                                                 alt={property.title || 'Property'}
                                                 className="object-cover w-full h-full"
                                             />
@@ -132,7 +133,7 @@ export default function AgentDetails() {
                                                         ? 'bg-green-500 text-white'
                                                         : 'bg-red-500 text-white'
                                                     }`}>
-                                                    {property.status}
+                                                    {formatLabel(property.status)}
                                                 </span>
                                             </div>
                                         </div>

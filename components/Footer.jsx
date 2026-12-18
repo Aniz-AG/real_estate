@@ -14,9 +14,9 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 const DEFAULT_SETTINGS = {
-  address_line: "123 Real Estate St, Property City, PC 12345",
-  phone: "+1 (555) 123-4567",
-  email: "info@estatehub.com",
+  address_line: "",
+  phone: "",
+  email: "",
   social: {},
 };
 
@@ -41,9 +41,9 @@ const Footer = () => {
   const address =
     [settings.address_line, settings.city, settings.state, settings.pincode]
       .filter(Boolean)
-      .join(", ") || DEFAULT_SETTINGS.address_line;
-  const phone = settings.phone || DEFAULT_SETTINGS.phone;
-  const email = settings.email || DEFAULT_SETTINGS.email;
+      .join(", ");
+  const phone = settings.phone;
+  const email = settings.email;
   const social = settings.social || {};
 
   const socialLinks = [
@@ -150,18 +150,24 @@ const Footer = () => {
           <div className="space-y-4">
             <h3 className="text-lg font-semibold text-slate-900">Contact Us</h3>
             <ul className="space-y-3 text-sm">
-              <li className="flex items-start gap-2">
-                <MapPin className="h-5 w-5 text-[#1D4ED8] flex-shrink-0 mt-0.5" />
-                <span className="text-slate-600">{address}</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="h-5 w-5 text-[#1D4ED8] flex-shrink-0" />
-                <span className="text-slate-600">{phone}</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="h-5 w-5 text-[#1D4ED8] flex-shrink-0" />
-                <span className="text-slate-600">{email}</span>
-              </li>
+              {address && (
+                <li className="flex items-start gap-2">
+                  <MapPin className="h-5 w-5 text-[#1D4ED8] flex-shrink-0 mt-0.5" />
+                  <span className="text-slate-600">{address}</span>
+                </li>
+              )}
+              {phone && (
+                <li className="flex items-center gap-2">
+                  <Phone className="h-5 w-5 text-[#1D4ED8] flex-shrink-0" />
+                  <span className="text-slate-600">{phone}</span>
+                </li>
+              )}
+              {email && (
+                <li className="flex items-center gap-2">
+                  <Mail className="h-5 w-5 text-[#1D4ED8] flex-shrink-0" />
+                  <span className="text-slate-600">{email}</span>
+                </li>
+              )}
             </ul>
           </div>
         </div>

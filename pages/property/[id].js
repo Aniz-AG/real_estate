@@ -52,6 +52,7 @@ import {
 import PropertyDetailSkeleton from "@/components/skeletons/PropertyDetailSkeleton";
 import toast from "react-hot-toast";
 import { PRICE_UNIT_LABELS } from "@/lib/constants";
+import { formatLabel, formatUsage } from "@/lib/utils";
 import { userExist } from "@/redux/slices/userSlice";
 
 export default function PropertyDetails() {
@@ -70,6 +71,7 @@ export default function PropertyDetails() {
     if (id) {
       fetchProperty();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [id]);
 
   const fetchProperty = async () => {
@@ -325,17 +327,23 @@ export default function PropertyDetails() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 sm:gap-4 mb-4">
-                <span className="bg-primary text-white px-4 py-2 rounded-full font-semibold capitalize">
-                  For {property.usage_type}
-                </span>
-                <span className="bg-green-100 text-green-800 px-4 py-2 rounded-full font-semibold capitalize">
-                  {property.status}
-                </span>
-                <span className="bg-blue-100 text-blue-800 px-4 py-2 rounded-full font-semibold capitalize">
-                  {property.property_type}
-                </span>
-              </div>
+              <ul className="flex flex-wrap items-center gap-2 sm:gap-4 mb-4 list-none p-0">
+                {property.usage_type && (
+                  <li className="bg-primary text-white px-4 py-2 rounded-full font-semibold">
+                    {formatUsage(property.usage_type)}
+                  </li>
+                )}
+                {property.status && (
+                  <li className="bg-green-100 text-green-800 px-4 py-2 rounded-full font-semibold">
+                    {formatLabel(property.status)}
+                  </li>
+                )}
+                {property.property_type && (
+                  <li className="bg-blue-100 text-blue-800 px-4 py-2 rounded-full font-semibold">
+                    {formatLabel(property.property_type)}
+                  </li>
+                )}
+              </ul>
 
               <div className="text-3xl sm:text-4xl font-bold text-primary mb-6">
                 {property.price_text ||

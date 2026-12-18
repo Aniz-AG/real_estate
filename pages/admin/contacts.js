@@ -111,6 +111,7 @@ export default function AdminContacts() {
         if (isAuthenticated && user?.role === 'admin') {
             fetchContacts();
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
     }, [isAuthenticated, user, page, debouncedSearch, filter]);
 
     const fetchContacts = async () => {

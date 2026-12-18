@@ -114,6 +114,7 @@ export default function ManageProperties() {
     if (mounted && isAuthenticated && user?.role === "admin") {
       fetchProperties();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [page, isAuthenticated, user, mounted]);
 
   const fetchProperties = async () => {
