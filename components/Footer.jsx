@@ -11,19 +11,7 @@ import {
   Linkedin,
   Youtube,
 } from "lucide-react";
-import { fetchSiteSettings } from "@/lib/siteSettings";
-
-// Real office details, used until /api/settings responds (or if it fails).
-const DEFAULT_SETTINGS = {
-  address_line:
-    "E-SF14, Second Floor, R-Tech Capital Highstreet Mall, Main Mahal Road, Jagatpura",
-  city: "Jaipur",
-  state: "Rajasthan",
-  pincode: "302017",
-  phone: "7266006663",
-  email: "connect@vskholdings.in",
-  social: {},
-};
+import { fetchSiteSettings, OFFICE_DEFAULTS as DEFAULT_SETTINGS } from "@/lib/siteSettings";
 
 const COLUMNS = [
   {

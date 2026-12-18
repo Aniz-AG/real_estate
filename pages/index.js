@@ -1,220 +1,98 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useRouter } from "next/router";
+import Link from "next/link";
+import axios from "axios";
+import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BadgeCheck,
+  Building2,
+  Mail,
+  MapPin,
+  Newspaper,
+  Phone,
+  Ruler,
+} from "lucide-react";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
-import ProjectCard from "@/components/ProjectCard";
-import { HomeCardSkeletonRow } from "@/components/skeletons/HomeCardSkeleton";
-import { ProjectGridSkeleton } from "@/components/skeletons/ProjectCardSkeleton";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import HeroSearch from "@/components/home/HeroSearch";
+import { FeatureCard, ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
+import { Reveal, MaskLines, EASE, VIEWPORT, staggerParent, staggerChild } from "@/components/motion/Reveal";
 import {
   getLatestProperties,
   getPropertiesByCity,
-  TOP_CITIES,
   setSelectedCity,
-  INDIA_CITIES,
 } from "@/redux/slices/propertySlice";
-import axios from "axios";
-// import logo from "/logo.png";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  Building2,
-  MapPin,
-  Bed,
-  Bath,
-  Maximize,
-  Search,
-  Star,
-  ChevronRight,
-  Home as HomeIcon,
-  ArrowRight,
-  ChevronDown,
-  X,
-  Clock,
-  ChevronLeft,
-  Sparkles,
-} from "lucide-react";
-import Link from "next/link";
-import Slider from "react-slick";
-import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
-import { formatUsage } from "@/lib/utils";
-import { fetchSiteSettings as getSiteSettings } from "@/lib/siteSettings";
+import { optimizeImage } from "@/lib/images";
+import { displayPrice, pluralize, possessionLabel, propertyHeadline, propertyLocation } from "@/lib/format";
+import { fetchSiteSettings as getSiteSettings, OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
+import { cn } from "@/lib/utils";
 
-// Animation variants
-const fadeInUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
-};
-
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.1 } },
-};
-
-const scaleIn = {
-  hidden: { opacity: 0, scale: 0.9 },
-  visible: { opacity: 1, scale: 1, transition: { duration: 0.4 } },
-};
-
-// Property Types Data
-const PROPERTY_TYPE_GROUPS = {
-  residential: [
-    { label: "Flat", value: "flat" },
-    { label: "House/Villa", value: "house" },
-    { label: "Plot", value: "plot" },
-  ],
-  commercial: [
-    { label: "Office Space", value: "office_space" },
-    { label: "Shop/Showroom", value: "shop" },
-    { label: "Commercial Land", value: "commercial_land" },
-  ],
-  other: [
-    { label: "Agricultural Land", value: "agricultural_land" },
-    { label: "Farm House", value: "farm_house" },
-  ],
-};
-
-const PROPERTY_TYPE_LOOKUP = Object.values(PROPERTY_TYPE_GROUPS)
-  .flat()
-  .reduce((acc, item) => {
-    acc[item.value] = item.label;
-    return acc;
-  }, {});
-
-const LAND_PROPERTY_TYPES = new Set([
-  "plot",
-  "land",
-  "commercial_land",
-  "agricultural_land",
-  "farm_house",
-]);
-
-const BHK_PROPERTY_TYPES = new Set([
-  "flat",
-  "apartment",
-  "multistorey_apartment",
-  "builder_floor",
-  "penthouse",
-  "studio_apartment",
-  "residential_house",
-  "villa",
-  "house",
-]);
-
-const bhkOptions = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK", "5+ BHK"];
-
-const sizeUnits = [
-  { label: "Sqft", value: "sqft", factor: 1 },
-  { label: "Sqyd", value: "sqyd", factor: 9 },
-  { label: "Acre", value: "acre", factor: 43560 },
+const HERO_TABS = [
+  { key: "buy", label: "Buy" },
+  { key: "new-projects", label: "New Projects" },
 ];
 
-const sizeOptions = [
-  "",
-  "200",
-  "300",
-  "400",
-  "500",
-  "1000",
-  "1500",
-  "2000",
-  "3000",
-  "4000",
-  "5000",
-];
+// Matches Tailwind's lg breakpoint; used to switch scroll-driven effects off on touch layouts.
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return isDesktop;
+}
 
-// Budget Options
-const budgetOptions = {
-  min: [
-    { label: "Min", value: "" },
-    { label: "₹5 Lac", value: "500000" },
-    { label: "₹10 Lac", value: "1000000" },
-    { label: "₹20 Lac", value: "2000000" },
-    { label: "₹30 Lac", value: "3000000" },
-    { label: "₹40 Lac", value: "4000000" },
-    { label: "₹50 Lac", value: "5000000" },
-    { label: "₹60 Lac", value: "6000000" },
-    { label: "₹70 Lac", value: "7000000" },
-    { label: "₹80 Lac", value: "8000000" },
-    { label: "₹90 Lac", value: "9000000" },
-    { label: "₹1 Cr", value: "10000000" },
-  ],
-  max: [
-    { label: "Max", value: "" },
-    { label: "₹10 Lac", value: "1000000" },
-    { label: "₹20 Lac", value: "2000000" },
-    { label: "₹30 Lac", value: "3000000" },
-    { label: "₹50 Lac", value: "5000000" },
-    { label: "₹75 Lac", value: "7500000" },
-    { label: "₹1 Cr", value: "10000000" },
-    { label: "₹1.5 Cr", value: "15000000" },
-    { label: "₹2 Cr", value: "20000000" },
-    { label: "₹3 Cr", value: "30000000" },
-    { label: "₹5 Cr", value: "50000000" },
-  ],
+function SectionHeading({ eyebrow, title, aside, className }) {
+  return (
+    <div className={cn("flex flex-col gap-6 md:flex-row md:items-end md:justify-between", className)}>
+      <div className="max-w-2xl">
+        {eyebrow && (
+          <Reveal y={12}>
+            <p className="eyebrow">{eyebrow}</p>
+          </Reveal>
+        )}
+        <MaskLines
+          lines={Array.isArray(title) ? title : [title]}
+          className="mt-4 font-display text-[clamp(2rem,4.4vw,3.5rem)] font-light leading-[1] tracking-display text-ink"
+        />
+      </div>
+      {aside && <Reveal delay={0.1}>{aside}</Reveal>}
+    </div>
+  );
+}
+
+const persistCity = (dispatch, city) => {
+  dispatch(setSelectedCity(city));
+  if (typeof window !== "undefined") {
+    localStorage.setItem("selectedCity", city);
+    localStorage.removeItem("cityIsAutoFallback");
+  }
 };
 
 export default function Home({ latestProperties = [], initialTopCities = [] }) {
-  const router = useRouter();
   const dispatch = useDispatch();
-  const { properties, loading, cityProperties, cityLoading, selectedCity } =
-    useSelector((state) => state.property);
+  const { properties, cityProperties, cityLoading, selectedCity } = useSelector((state) => state.property);
   const [ssrProperties] = useState(latestProperties);
   const [topCities, setTopCities] = useState(initialTopCities);
   const [builders, setBuilders] = useState([]);
   const [buildersScopedToCity, setBuildersScopedToCity] = useState(false);
   const [showTopCities, setShowTopCities] = useState(true);
-  const [showLogo, setShowLogo] = useState(false);
+  const [office, setOffice] = useState(OFFICE_DEFAULTS);
+  const [activeTab, setActiveTab] = useState("buy");
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setShowLogo((prev) => !prev);
-    }, 2500); // switch every 2.5s
-
-    return () => clearInterval(interval);
-  }, []);
   // Featured Properties from Database
   const [dbFeaturedProperties, setDbFeaturedProperties] = useState([]);
   const [dbTopProjects, setDbTopProjects] = useState([]);
   const [dbPremiumProperties, setDbPremiumProperties] = useState([]);
-  const [featuredLoading, setFeaturedLoading] = useState(false);
-
-  // Search State
-  const [activeTab, setActiveTab] = useState("buy");
-  const [locationInput, setLocationInput] = useState("");
-  const [selectedLocations, setSelectedLocations] = useState([]);
-  const [showLocationDropdown, setShowLocationDropdown] = useState(false);
-  const [showPropertyTypeDropdown, setShowPropertyTypeDropdown] =
-    useState(false);
-  const [showBudgetDropdown, setShowBudgetDropdown] = useState(false);
-  const [selectedPropertyTypes, setSelectedPropertyTypes] = useState([]);
-  const [selectedBHK, setSelectedBHK] = useState([]);
-  const [sizeUnit, setSizeUnit] = useState("sqft");
-  const [minSize, setMinSize] = useState("");
-  const [maxSize, setMaxSize] = useState("");
-  const [minBudget, setMinBudget] = useState("");
-  const [maxBudget, setMaxBudget] = useState("");
-  const [budgetTab, setBudgetTab] = useState("min");
-  const [recentSearches] = useState([
-    { query: "Buy in Mumbai", type: "House/Villa" },
-    { query: "Buy in Bangalore", type: "Flat" },
-  ]);
-  const [citySuggestions, setCitySuggestions] = useState(INDIA_CITIES);
-
-  // Expanded sections state for the property type dropdown
-  const [expandedSections, setExpandedSections] = useState({
-    residential: true,
-    bhk: true,
-    commercial: false,
-    other: false,
-    size: false,
-  });
-
-  // Refs for click outside
-  const locationRef = useRef(null);
-  const propertyTypeRef = useRef(null);
-  const budgetRef = useRef(null);
+  const [featuredLoading, setFeaturedLoading] = useState(true);
+  const [featuredScope, setFeaturedScope] = useState(null); // city name, or null = all cities
+  const [cityFetchedFor, setCityFetchedFor] = useState(null);
+  const featuredReq = useRef(0);
 
   useEffect(() => {
     if (!properties?.length && !ssrProperties.length) {
@@ -224,95 +102,55 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
       fetchTopCities();
     }
     fetchSiteSettings();
-  }, [
-    dispatch,
-    properties?.length,
-    initialTopCities.length,
-    ssrProperties.length,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, properties?.length, initialTopCities.length, ssrProperties.length]);
 
-  // Fetch properties when city changes
+  // Re-scope listings when the city changes. No city → "All cities".
   useEffect(() => {
     if (selectedCity) {
-      dispatch(getPropertiesByCity(selectedCity));
-      fetchFeaturedProperties(selectedCity);
-      fetchBuilders(selectedCity);
+      dispatch(getPropertiesByCity(selectedCity)).finally(() => setCityFetchedFor(selectedCity));
     }
+    fetchFeaturedProperties(selectedCity);
+    fetchBuilders(selectedCity);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCity, dispatch]);
 
   const fetchFeaturedProperties = async (city) => {
+    const reqId = ++featuredReq.current;
     setFeaturedLoading(true);
+    const isEmpty = (d) =>
+      !(d?.featuredProperties?.length || d?.topProjects?.length || d?.premiumProperties?.length);
     try {
-      const { data } = await axios.get(
-        `/api/property/featured?city=${city}&limit=10`,
+      let scope = city || null;
+      let { data } = await axios.get(
+        city ? `/api/property/featured?city=${encodeURIComponent(city)}&limit=10` : `/api/property/featured?limit=10`,
       );
+      // Thin city (fewer than 3 featured): keep the city's picks first, then top up
+      // from all cities so the section never looks abandoned.
+      if (city && (data?.featuredProperties?.length || 0) < 3) {
+        const { data: all } = await axios.get(`/api/property/featured?limit=10`);
+        const merge = (a = [], b = []) => {
+          const ids = new Set(a.map((p) => p._id));
+          return [...a, ...b.filter((p) => !ids.has(p._id))];
+        };
+        scope = isEmpty(data) ? null : `${city} & all cities`;
+        data = {
+          featuredProperties: merge(data.featuredProperties, all.featuredProperties),
+          topProjects: merge(data.topProjects, all.topProjects),
+          premiumProperties: merge(data.premiumProperties, all.premiumProperties),
+        };
+      }
+      if (reqId !== featuredReq.current) return; // a newer city request superseded this one
       setDbFeaturedProperties(data.featuredProperties || []);
       setDbTopProjects(data.topProjects || []);
       setDbPremiumProperties(data.premiumProperties || []);
+      setFeaturedScope(scope);
     } catch (error) {
       console.error("Failed to fetch featured properties:", error);
     } finally {
-      setFeaturedLoading(false);
+      if (reqId === featuredReq.current) setFeaturedLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (!selectedCity) return;
-    setSelectedLocations((prev) => (prev.length > 0 ? prev : [selectedCity]));
-  }, [selectedCity]);
-
-  const showBhkOptions = selectedPropertyTypes.some((type) =>
-    BHK_PROPERTY_TYPES.has(type),
-  );
-  const showSizeOptions = selectedPropertyTypes.some((type) =>
-    LAND_PROPERTY_TYPES.has(type),
-  );
-
-  useEffect(() => {
-    if (!showBhkOptions && selectedBHK.length > 0) {
-      setSelectedBHK([]);
-    }
-  }, [showBhkOptions, selectedBHK.length]);
-
-  useEffect(() => {
-    if (!showSizeOptions && (minSize || maxSize)) {
-      setMinSize("");
-      setMaxSize("");
-      setSizeUnit("sqft");
-    }
-  }, [showSizeOptions, minSize, maxSize]);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (locationRef.current && !locationRef.current.contains(event.target)) {
-        setShowLocationDropdown(false);
-      }
-      if (
-        propertyTypeRef.current &&
-        !propertyTypeRef.current.contains(event.target)
-      ) {
-        setShowPropertyTypeDropdown(false);
-      }
-      if (budgetRef.current && !budgetRef.current.contains(event.target)) {
-        setShowBudgetDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    const term = locationInput.trim().toLowerCase();
-    if (!term) {
-      setCitySuggestions(INDIA_CITIES);
-      return;
-    }
-    setCitySuggestions(
-      INDIA_CITIES.filter((city) =>
-        `${city.name} ${city.state}`.toLowerCase().includes(term),
-      ),
-    );
-  }, [locationInput]);
 
   const fetchTopCities = async () => {
     try {
@@ -325,9 +163,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
 
   const fetchBuilders = async (city) => {
     try {
-      const { data } = await axios.get("/api/builders", {
-        params: city ? { city } : {},
-      });
+      const { data } = await axios.get("/api/builders", { params: city ? { city } : {} });
       if (data.success) {
         setBuilders(data.builders || []);
         setBuildersScopedToCity(Boolean(data.scoped));
@@ -339,1121 +175,733 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
 
   const fetchSiteSettings = async () => {
     const settings = await getSiteSettings();
-    if (settings?.show_top_cities === false) {
-      setShowTopCities(false);
-    }
+    if (!settings) return;
+    if (settings.show_top_cities === false) setShowTopCities(false);
+    const nonEmpty = Object.fromEntries(Object.entries(settings).filter(([, v]) => v));
+    setOffice((prev) => ({ ...prev, ...nonEmpty }));
   };
 
-  const handleAddLocation = (location) => {
-    if (!selectedLocations.includes(location)) {
-      setSelectedLocations([...selectedLocations, location]);
-    }
-    setLocationInput("");
-    setShowLocationDropdown(false);
-  };
+  // ---- Derived data -------------------------------------------------------
+  const allLatest = ssrProperties.length ? ssrProperties : properties || [];
+  const cityList = cityProperties || [];
+  const cityResolved = selectedCity && cityFetchedFor === selectedCity && !cityLoading;
+  const cityHasListings = cityResolved && cityList.length > 0;
+  const latestLoading = Boolean(selectedCity) && !cityResolved;
+  const latestScope = cityHasListings ? selectedCity : null;
+  // City listings first; a thin city is topped up with the latest from elsewhere.
+  const cityIds = new Set(cityList.map((p) => p._id));
+  const toppedUp = cityHasListings && cityList.length < 4;
+  const latestList = (
+    cityHasListings ? [...cityList, ...(toppedUp ? allLatest.filter((p) => !cityIds.has(p._id)) : [])] : allLatest
+  ).slice(0, 8);
+  const cityIsEmpty = cityResolved && cityList.length === 0;
 
-  const handleRemoveLocation = (location) => {
-    setSelectedLocations(selectedLocations.filter((l) => l !== location));
-  };
+  const featuredProperties = dbFeaturedProperties;
+  const eliteProjects = useMemo(() => {
+    const seen = new Set();
+    return [...dbTopProjects, ...dbPremiumProperties].filter((p) => {
+      if (!p?._id || seen.has(p._id)) return false;
+      seen.add(p._id);
+      return true;
+    });
+  }, [dbTopProjects, dbPremiumProperties]);
 
-  const togglePropertyType = (type) => {
-    if (selectedPropertyTypes.includes(type)) {
-      setSelectedPropertyTypes(selectedPropertyTypes.filter((t) => t !== type));
-    } else {
-      setSelectedPropertyTypes([...selectedPropertyTypes, type]);
-    }
-  };
-
-  const toggleBHK = (bhk) => {
-    if (selectedBHK.includes(bhk)) {
-      setSelectedBHK(selectedBHK.filter((b) => b !== bhk));
-    } else {
-      setSelectedBHK([...selectedBHK, bhk]);
-    }
-  };
-
-  const toggleSection = (section) => {
-    setExpandedSections((prev) => ({
-      ...prev,
-      [section]: !prev[section],
-    }));
-  };
-
-  const handleSearch = () => {
-    const params = new URLSearchParams();
-    if (selectedLocations.length > 0) {
-      params.set("city", selectedLocations.join(","));
-    } else if (selectedCity) {
-      params.set("city", selectedCity);
-    }
-    if (selectedPropertyTypes.length > 0) {
-      params.set("type", selectedPropertyTypes.join(","));
-    }
-    if (minBudget) params.set("minPrice", minBudget);
-    if (maxBudget) params.set("maxPrice", maxBudget);
-    if (selectedBHK.length > 0) {
-      params.set("bhk", selectedBHK.join(","));
-    }
-    if (showSizeOptions) {
-      const unitFactor =
-        sizeUnits.find((unit) => unit.value === sizeUnit)?.factor || 1;
-      const normalizedMinArea = minSize
-        ? String(Math.round(Number(minSize) * unitFactor))
-        : "";
-      const normalizedMaxArea = maxSize
-        ? String(Math.round(Number(maxSize) * unitFactor))
-        : "";
-      if (normalizedMinArea) params.set("minArea", normalizedMinArea);
-      if (normalizedMaxArea) params.set("maxArea", normalizedMaxArea);
-      params.set("areaUnit", sizeUnit);
-    }
-
-    const destination = activeTab === "buy" ? "/browse" : "/new-projects";
-    router.push(`${destination}?${params.toString()}`);
-  };
-
-  const getPropertyTypeLabel = () => {
-    if (selectedPropertyTypes.length === 0) return "Property Type";
-    if (selectedPropertyTypes.length === 1) {
-      return PROPERTY_TYPE_LOOKUP[selectedPropertyTypes[0]] || "Property Type";
-    }
-    const firstLabel =
-      PROPERTY_TYPE_LOOKUP[selectedPropertyTypes[0]] || "Property Type";
-    return `${firstLabel} +${selectedPropertyTypes.length - 1}`;
-  };
-
-  const getBudgetLabel = () => {
-    if (!minBudget && !maxBudget) return "Budget";
-    if (minBudget && maxBudget) {
-      const minLabel =
-        budgetOptions.min.find((b) => b.value === minBudget)?.label || "";
-      const maxLabel =
-        budgetOptions.max.find((b) => b.value === maxBudget)?.label || "";
-      return `${minLabel} - ${maxLabel}`;
-    }
-    if (minBudget) {
-      const minLabel =
-        budgetOptions.min.find((b) => b.value === minBudget)?.label || "";
-      return `${minLabel}+`;
-    }
-    if (maxBudget) {
-      const maxLabel =
-        budgetOptions.max.find((b) => b.value === maxBudget)?.label || "";
-      return `Upto ${maxLabel}`;
-    }
-    return "Budget";
-  };
-
-  // Carousel slider settings
-  const sliderSettings = {
-    dots: false,
-    infinite: false,
-    speed: 500,
-    slidesToShow: 4,
-    slidesToScroll: 1,
-    arrows: false,
-    responsive: [
-      {
-        breakpoint: 1280,
-        settings: { slidesToShow: 3 },
-      },
-      {
-        breakpoint: 1024,
-        settings: { slidesToShow: 2 },
-      },
-      {
-        breakpoint: 640,
-        settings: { slidesToShow: 1 },
-      },
-    ],
-  };
-
-  // Slider refs for custom arrows
-  const featuredSliderRef = useRef(null);
-  const latestSliderRef = useRef(null);
-  const topProjectsSliderRef = useRef(null);
-
-  // Filter properties for different sections
-  const cityFilteredProperties = cityProperties || [];
-  // Use database-flagged properties if available, otherwise fall back to all city properties
-  const featuredProperties =
-    dbFeaturedProperties.length > 0 ? dbFeaturedProperties : [];
-  const latestCityProperties = cityFilteredProperties.slice(0, 10);
-  const topProjects = dbTopProjects.length > 0 ? dbTopProjects : [];
-  const premiumProperties =
-    dbPremiumProperties.length > 0 ? dbPremiumProperties : [];
-
-  const displayedProperties =
-    (properties && properties.length ? properties : ssrProperties)?.slice(
-      0,
-      6,
-    ) || [];
+  const totalListings = topCities.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  const heroProperty = allLatest.find((p) => p.photos?.[0]?.url);
 
   return (
     <Layout>
-      <SeoHead
-        description="VSK Estates — browse the latest apartments, villas, and homes across top cities. Find your dream property today."
+      <SeoHead description="VSK Estates — browse the latest apartments, villas, and homes across top cities. Find your dream property today." />
+
+      <Hero
+        heroProperty={heroProperty}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        selectedCity={selectedCity}
+        totalListings={totalListings}
+        cityCount={topCities.length}
       />
 
-      {/* Hero Search Section - Magic Bricks Style */}
-      <section className="bg-white py-12 md:py-16 overflow-visible">
-        <div className="container mx-auto px-4 overflow-visible">
-          <div className="max-w-5xl mx-auto overflow-visible">
-            {/* Tagline */}
-            <motion.div
-              className="text-center mb-8"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-            >
-             <h1 className="text-2xl md:text-3xl font-light text-gray-800 mb-2 flex flex-wrap justify-center items-center gap-1 md:gap-2">
-              <span>Start your</span>
-              <div className="relative flex items-center justify-center h-10 md:h-14 w-[180px] md:w-[240px] overflow-hidden">
-                <AnimatePresence mode="wait">
-                  {showLogo ? (
-                    <motion.img
-                      key="logo"
-                      src="/logo.png"
-                      alt="Logo"
-                      className="absolute max-h-10 md:max-h-14 w-auto"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.4 }}
-                    />
-                  ) : (
-                    <motion.span
-                      key="text"
-                      className="text-xl md:text-2xl absolute font-bold text-center whitespace-nowrap"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.4 }}
-                    >
-                      #PropertySearch
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </div>
+      {showTopCities && topCities.length > 0 && (
+        <CityIndex
+          topCities={topCities}
+          totalListings={totalListings}
+          selectedCity={selectedCity}
+          onPick={(city) => persistCity(dispatch, city)}
+        />
+      )}
 
-              <span>Journey</span>
-            </h1>
-            </motion.div>
-
-            {/* Tabs */}
-            <div className="flex justify-center gap-8 mb-6">
-              <button
-                onClick={() => setActiveTab("buy")}
-                className={`relative pb-2 text-lg font-medium transition-colors ${
-                  activeTab === "buy"
-                    ? "text-[#C2491D]"
-                    : "text-gray-600 hover:text-gray-800"
-                }`}
-              >
-                Buy
-                {activeTab === "buy" && (
-                  <motion.div
-                    layoutId="activeTab"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C2491D]"
-                  />
-                )}
-              </button>
-              <button
-                onClick={() => setActiveTab("new-projects")}
-                className={`relative pb-2 text-lg font-medium transition-colors ${
-                  activeTab === "new-projects"
-                    ? "text-[#C2491D]"
-                    : "text-gray-600 hover:text-gray-800"
-                }`}
-              >
-                New Projects
-                {activeTab === "new-projects" && (
-                  <motion.div
-                    layoutId="activeTab"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#C2491D]"
-                  />
-                )}
-              </button>
-            </div>
-
-            {/* Search Bar Container */}
-            <motion.div
-              className="bg-white rounded-2xl md:rounded-full shadow-lg border border-gray-200 p-2 flex flex-col md:flex-row items-stretch md:items-center gap-2 overflow-visible"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-            >
-              {/* Location Input */}
-              <div className="relative flex-1 w-full" ref={locationRef}>
-                <div
-                  className="flex items-center gap-2 px-4 py-3 cursor-text rounded-xl md:rounded-full"
-                  onClick={() => setShowLocationDropdown(true)}
-                >
-                  <MapPin className="h-5 w-5 text-[#C2491D] flex-shrink-0" />
-                  <div className="flex items-center gap-2 flex-wrap flex-1">
-                    {selectedLocations.map((loc, i) => (
-                      <span
-                        key={i}
-                        className="inline-flex items-center gap-1 bg-terracotta-50 text-gray-700 px-3 py-1 rounded-full text-sm"
-                      >
-                        {loc}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleRemoveLocation(loc);
-                          }}
-                          className="hover:text-[#C2491D]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </span>
-                    ))}
-                    <input
-                      type="text"
-                      value={locationInput}
-                      onChange={(e) => setLocationInput(e.target.value)}
-                      onFocus={() => setShowLocationDropdown(true)}
-                      placeholder={
-                        selectedLocations.length === 0
-                          ? "Add more..."
-                          : "Add more..."
-                      }
-                      className="flex-1 min-w-[100px] outline-none text-gray-700 placeholder-gray-400"
-                    />
-                  </div>
-                </div>
-
-                {/* Location Dropdown */}
-                {showLocationDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-lg shadow-2xl border border-gray-100 py-3 z-[9999]">
-                    {recentSearches.length > 0 && (
-                      <div className="px-4 pb-3 border-b">
-                        <p className="text-sm font-semibold text-gray-800 mb-2">
-                          Recent Searches
-                        </p>
-                        {recentSearches.map((search, i) => (
-                          <button
-                            key={i}
-                            onClick={() =>
-                              handleAddLocation(search.query.split(" in ")[1])
-                            }
-                            className="flex items-center gap-3 w-full text-left py-2 hover:bg-gray-50 rounded"
-                          >
-                            <Clock className="h-4 w-4 text-gray-400" />
-                            <div>
-                              <p className="text-sm text-gray-700">
-                                {search.query}
-                              </p>
-                              <p className="text-xs text-gray-500">
-                                {search.type}
-                              </p>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="px-4 pt-3">
-                      <p className="text-sm font-semibold text-gray-800 mb-2">
-                        Popular Cities
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {TOP_CITIES.map((city, i) => (
-                          <button
-                            key={i}
-                            onClick={() => handleAddLocation(city.name)}
-                            className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
-                              selectedLocations.includes(city.name)
-                                ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
-                                : "border-gray-200 text-gray-600 hover:border-[#C2491D] hover:text-[#C2491D]"
-                            }`}
-                          >
-                            {city.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="px-4 pt-4 border-t">
-                      <p className="text-sm font-semibold text-gray-800 mb-2">
-                        All Cities
-                      </p>
-                      <div className="max-h-56 overflow-y-auto">
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                          {citySuggestions.map((city) => (
-                            <button
-                              key={`${city.name}-${city.state}`}
-                              onClick={() => handleAddLocation(city.name)}
-                              className={`px-3 py-2 rounded-lg text-sm border transition-colors text-left ${
-                                selectedLocations.includes(city.name)
-                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
-                                  : "border-gray-200 text-gray-600 hover:border-[#C2491D] hover:text-[#C2491D]"
-                              }`}
-                            >
-                              {city.name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Divider */}
-              <div className="hidden md:block w-px h-10 bg-gray-200" />
-
-              {/* Property Type Dropdown */}
-              <div className="relative" ref={propertyTypeRef}>
-                <button
-                  onClick={() =>
-                    setShowPropertyTypeDropdown(!showPropertyTypeDropdown)
-                  }
-                  className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 rounded-xl md:rounded-full transition-colors w-full md:w-auto md:min-w-[160px] justify-between"
-                >
-                  <HomeIcon className="h-5 w-5 text-gray-500" />
-                  <span className="text-gray-700">
-                    {getPropertyTypeLabel()}
-                  </span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-gray-400 ml-auto transition-transform ${showPropertyTypeDropdown ? "rotate-180" : ""}`}
-                  />
-                </button>
-
-                {showPropertyTypeDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-lg shadow-2xl border border-gray-100 py-4 px-4 z-[9999] w-full md:min-w-[280px] md:w-auto">
-                    {/* Residential Dropdown */}
-                    <div className="mb-4">
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          toggleSection("residential");
-                        }}
-                        className="flex items-center justify-between w-full mb-2 focus:outline-none"
-                      >
-                        <span className="text-sm font-semibold text-gray-800">
-                          Residential
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-gray-500 transition-transform ${
-                            expandedSections.residential ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
-                      {expandedSections.residential && (
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {PROPERTY_TYPE_GROUPS.residential.map((type, i) => (
-                            <button
-                              key={i}
-                              onClick={() => togglePropertyType(type.value)}
-                              className={`px-4 py-2 rounded-full text-sm border transition-colors ${
-                                selectedPropertyTypes.includes(type.value)
-                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
-                                  : "border-gray-200 text-gray-600 hover:border-gray-300"
-                              }`}
-                            >
-                              {type.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* BHK Type Dropdown (Conditional) */}
-                    {showBhkOptions && (
-                      <div className="mb-4 border-t pt-3">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            toggleSection("bhk");
-                          }}
-                          className="flex items-center justify-between w-full mb-2 focus:outline-none"
-                        >
-                          <span className="text-sm font-semibold text-gray-800">
-                            BHK Type
-                          </span>
-                          <ChevronDown
-                            className={`h-4 w-4 text-gray-500 transition-transform ${
-                              expandedSections.bhk ? "rotate-180" : ""
-                            }`}
-                          />
-                        </button>
-                        {expandedSections.bhk && (
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            {bhkOptions.map((bhk, i) => (
-                              <button
-                                key={i}
-                                onClick={() => toggleBHK(bhk)}
-                                className={`px-4 py-2 rounded-full text-sm border transition-colors ${
-                                  selectedBHK.includes(bhk)
-                                    ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D] font-medium"
-                                    : "border-gray-200 text-gray-600 hover:border-gray-300"
-                                }`}
-                              >
-                                {bhk}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Commercial Dropdown */}
-                    <div className="mb-4 border-t pt-3">
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          toggleSection("commercial");
-                        }}
-                        className="flex items-center justify-between w-full mb-2 focus:outline-none"
-                      >
-                        <span className="text-sm font-semibold text-gray-800">
-                          Commercial
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-gray-500 transition-transform ${
-                            expandedSections.commercial ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
-                      {expandedSections.commercial && (
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {PROPERTY_TYPE_GROUPS.commercial.map((type, i) => (
-                            <button
-                              key={i}
-                              onClick={() => togglePropertyType(type.value)}
-                              className={`px-4 py-2 rounded-full text-sm border transition-colors ${
-                                selectedPropertyTypes.includes(type.value)
-                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
-                                  : "border-gray-200 text-gray-600 hover:border-gray-300"
-                              }`}
-                            >
-                              {type.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Other Property Types Dropdown */}
-                    <div className="mt-4 border-t pt-3">
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          toggleSection("other");
-                        }}
-                        className="flex items-center justify-between w-full mb-2 focus:outline-none"
-                      >
-                        <span className="text-sm font-semibold text-gray-800">
-                          Other Property Types
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-gray-500 transition-transform ${
-                            expandedSections.other ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
-                      {expandedSections.other && (
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {PROPERTY_TYPE_GROUPS.other.map((type, i) => (
-                            <button
-                              key={i}
-                              onClick={() => togglePropertyType(type.value)}
-                              className={`px-4 py-2 rounded-full text-sm border transition-colors ${
-                                selectedPropertyTypes.includes(type.value)
-                                  ? "bg-terracotta-50 border-[#C2491D] text-[#C2491D]"
-                                  : "border-gray-200 text-gray-600 hover:border-gray-300"
-                              }`}
-                            >
-                              {type.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Size Dropdown (Conditional) */}
-                    {showSizeOptions && (
-                      <div className="mt-4 border-t pt-3">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            toggleSection("size");
-                          }}
-                          className="flex items-center justify-between w-full mb-2 focus:outline-none"
-                        >
-                          <span className="text-sm font-semibold text-gray-800">
-                            Size
-                          </span>
-                          <ChevronDown
-                            className={`h-4 w-4 text-gray-500 transition-transform ${
-                              expandedSections.size ? "rotate-180" : ""
-                            }`}
-                          />
-                        </button>
-                        {expandedSections.size && (
-                          <div className="space-y-2 mt-2">
-                            <select
-                              value={sizeUnit}
-                              onChange={(e) => setSizeUnit(e.target.value)}
-                              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                            >
-                              {sizeUnits.map((unit) => (
-                                <option key={unit.value} value={unit.value}>
-                                  {unit.label}
-                                </option>
-                              ))}
-                            </select>
-                            <div className="flex items-center gap-2">
-                              <select
-                                value={minSize}
-                                onChange={(e) => setMinSize(e.target.value)}
-                                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                              >
-                                {sizeOptions.map((value, i) => (
-                                  <option
-                                    key={`min-${value}-${i}`}
-                                    value={value}
-                                  >
-                                    {value ? `${value} ${sizeUnit}` : "Min"}
-                                  </option>
-                                ))}
-                              </select>
-                              <span className="text-gray-400">to</span>
-                              <select
-                                value={maxSize}
-                                onChange={(e) => setMaxSize(e.target.value)}
-                                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                              >
-                                {sizeOptions.map((value, i) => (
-                                  <option
-                                    key={`max-${value}-${i}`}
-                                    value={value}
-                                  >
-                                    {value ? `${value} ${sizeUnit}` : "Max"}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Divider */}
-              <div className="hidden md:block w-px h-10 bg-gray-200" />
-
-              {/* Budget Dropdown */}
-              <div className="relative" ref={budgetRef}>
-                <button
-                  onClick={() => setShowBudgetDropdown(!showBudgetDropdown)}
-                  className="flex items-center gap-2 px-4 py-3 hover:bg-gray-50 rounded-xl md:rounded-full transition-colors w-full md:w-auto md:min-w-[140px] justify-between"
-                >
-                  <span className="text-[#C2491D] font-bold">₹</span>
-                  <span className="text-gray-700">{getBudgetLabel()}</span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-gray-400 ml-auto transition-transform ${showBudgetDropdown ? "rotate-180" : ""}`}
-                  />
-                </button>
-
-                {showBudgetDropdown && (
-                  <div className="absolute top-full left-0 right-0 md:right-0 md:left-auto mt-2 bg-white rounded-lg shadow-2xl border border-gray-100 py-4 z-[9999] w-full md:min-w-[280px] md:w-auto">
-                    <div className="flex border-b mb-3">
-                      <button
-                        onClick={() => setBudgetTab("min")}
-                        className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${
-                          budgetTab === "min"
-                            ? "border-[#C2491D] text-[#C2491D]"
-                            : "border-transparent text-gray-500"
-                        }`}
-                      >
-                        Min Price
-                      </button>
-                      <button
-                        onClick={() => setBudgetTab("max")}
-                        className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${
-                          budgetTab === "max"
-                            ? "border-[#C2491D] text-[#C2491D]"
-                            : "border-transparent text-gray-500"
-                        }`}
-                      >
-                        Max Price
-                      </button>
-                    </div>
-                    <div className="max-h-60 overflow-y-auto px-2">
-                      {(budgetTab === "min"
-                        ? budgetOptions.min
-                        : budgetOptions.max
-                      ).map((option, i) => (
-                        <button
-                          key={i}
-                          onClick={() => {
-                            if (budgetTab === "min") {
-                              setMinBudget(option.value);
-                            } else {
-                              setMaxBudget(option.value);
-                            }
-                          }}
-                          className={`w-full text-left px-4 py-2.5 text-sm rounded hover:bg-gray-50 transition-colors ${
-                            (budgetTab === "min" ? minBudget : maxBudget) ===
-                            option.value
-                              ? "bg-terracotta-50 text-[#C2491D] font-medium"
-                              : "text-gray-700"
-                          }`}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Search Button */}
-              <button
-                onClick={handleSearch}
-                className="bg-[#C2491D] hover:bg-[#9E3A15] text-white px-8 py-3 rounded-full font-semibold flex items-center gap-2 transition-colors shadow-lg shadow-terracotta-500/20"
-              >
-                <Search className="h-5 w-5" />
-                Search
-              </button>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* City Header */}
-      <section className="py-6 bg-gradient-to-r from-gray-50 to-white border-b">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-2xl md:text-3xl font-bold text-gray-800">
-                {selectedCity ? (
-                  <>
-                    Properties in{" "}
-                    <span className="text-[#C2491D]">{selectedCity}</span>
-                  </>
-                ) : (
-                  <>Latest Properties</>
-                )}
-              </h2>
-              <p className="text-gray-500 mt-1">
-                {selectedCity
-                  ? "Explore the best properties in your selected city"
-                  : "Pick a city from the header to see properties near you"}
-              </p>
-            </div>
-            <Link href={selectedCity ? `/browse?city=${encodeURIComponent(selectedCity)}` : "/browse"}>
-              <Button
-                variant="outline"
-                className="border-[#C2491D] text-[#C2491D] hover:bg-terracotta-50"
-              >
-                {selectedCity ? `View All in ${selectedCity}` : "Browse All"}
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Featured Properties Carousel - Only show if there are featured properties */}
       {(featuredLoading || featuredProperties.length > 0) && (
-        <section className="py-12 bg-white">
-          <div className="container mx-auto px-4">
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <span className="inline-flex items-center gap-2 bg-amber-50 text-amber-600 px-3 py-1 rounded-full text-xs font-medium mb-2">
-                  <Star className="h-3 w-3 fill-current" />
-                  Premium
-                </span>
-                <h3 className="text-2xl font-bold text-gray-800">
-                  Featured Properties
-                </h3>
-              </div>
-              {featuredProperties.length > 0 && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => featuredSliderRef.current?.slickPrev()}
-                    className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
-                  >
-                    <ChevronLeft className="h-5 w-5" />
-                  </button>
-                  <button
-                    onClick={() => featuredSliderRef.current?.slickNext()}
-                    className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
-                  >
-                    <ChevronRight className="h-5 w-5" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {featuredLoading ? (
-              <HomeCardSkeletonRow count={4} />
-            ) : (
-              <Slider ref={featuredSliderRef} {...sliderSettings}>
-                {featuredProperties.map((property, idx) => (
-                  <div key={property._id} className="px-2">
-                    <PropertyCard property={property} index={idx} />
+        <section className="py-20 sm:py-28" aria-label="Featured properties">
+          <div className="container">
+            <SectionHeading
+              eyebrow={featuredScope ? `Featured in ${featuredScope}` : "Featured across all cities"}
+              title={["Featured", "properties"]}
+              aside={
+                !featuredLoading && (
+                  <div className="flex items-end gap-3 md:text-right">
+                    <span className="font-display text-6xl font-light leading-none text-ink tabular-nums sm:text-7xl">
+                      {String(featuredProperties.length).padStart(2, "0")}
+                    </span>
+                    <span className="pb-2 text-sm text-ink-muted">
+                      {featuredProperties.length === 1 ? "handpicked listing" : "handpicked listings"}
+                    </span>
                   </div>
+                )
+              }
+            />
+            {featuredLoading ? (
+              <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="aspect-[4/5] animate-pulse rounded-tile bg-mist" />
                 ))}
-              </Slider>
+              </div>
+            ) : (
+              <motion.div
+                className={cn(
+                  "mt-12 grid gap-5 sm:grid-cols-2",
+                  featuredProperties.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
+                )}
+                variants={staggerParent}
+                initial="hidden"
+                whileInView="show"
+                viewport={VIEWPORT}
+              >
+                {featuredProperties.slice(0, 8).map((property, idx) => (
+                  <motion.div key={property._id} variants={staggerChild}>
+                    <FeatureCard property={property} index={idx} />
+                  </motion.div>
+                ))}
+              </motion.div>
             )}
           </div>
         </section>
       )}
 
-      {/* Latest Properties in City Carousel */}
-      <section className="py-12 bg-gray-50">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <span className="inline-flex items-center gap-2 bg-green-50 text-green-600 px-3 py-1 rounded-full text-xs font-medium mb-2">
-                <Clock className="h-3 w-3" />
-                Just Listed
-              </span>
-              <h3 className="text-2xl font-bold text-gray-800">
-                Latest Properties
-              </h3>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => latestSliderRef.current?.slickPrev()}
-                className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors bg-white"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                onClick={() => latestSliderRef.current?.slickNext()}
-                className="p-2 rounded-full border border-gray-200 hover:border-[#C2491D] hover:text-[#C2491D] transition-colors bg-white"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
+      <section className="border-t border-line bg-white py-20 sm:py-28" aria-label="Latest listings">
+        <div className="container">
+          <SectionHeading
+            eyebrow={latestScope ? `Just listed in ${latestScope}` : "Just listed · all cities"}
+            title={latestScope ? ["New in", latestScope] : ["New on", "VSK Estates"]}
+            aside={
+              <div className="flex flex-col items-start gap-3 md:items-end">
+                {cityIsEmpty && (
+                  <p className="max-w-xs text-sm text-ink-muted md:text-right">
+                    No listings in {selectedCity} yet — showing the latest from every city.
+                  </p>
+                )}
+                {toppedUp && (
+                  <p className="max-w-xs text-sm text-ink-muted md:text-right">
+                    {pluralize(cityList.length, "Property", "Properties")} in {selectedCity}, followed by the latest from other cities.
+                  </p>
+                )}
+                <Link
+                  href={latestScope ? `/browse?city=${encodeURIComponent(latestScope)}` : "/browse"}
+                  className="group inline-flex items-center gap-2 rounded-full border border-ink px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                >
+                  {latestScope ? `All listings in ${latestScope}` : "Browse all listings"}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              </div>
+            }
+          />
 
-          {cityLoading ? (
-            <HomeCardSkeletonRow count={4} />
-          ) : latestCityProperties.length > 0 ? (
-            <Slider ref={latestSliderRef} {...sliderSettings}>
-              {latestCityProperties.map((property, idx) => (
-                <div key={property._id} className="px-2">
-                  <PropertyCard property={property} index={idx} />
-                </div>
-              ))}
-            </Slider>
-          ) : (
-            <div className="text-center py-12 text-gray-500">
-              <Building2 className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-              <p>{selectedCity ? `No properties found in ${selectedCity}` : "No properties to show yet"}</p>
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {latestLoading
+              ? [0, 1, 2, 3].map((i) => <ListingCardSkeleton key={i} />)
+              : latestList.map((property, idx) => (
+                  <Reveal key={property._id} delay={(idx % 4) * 0.06}>
+                    <ListingCard property={property} />
+                  </Reveal>
+                ))}
+          </div>
+          {!latestLoading && latestList.length === 0 && (
+            <div className="mt-12 rounded-panel border border-dashed border-line p-12 text-center text-ink-muted">
+              <Building2 className="mx-auto mb-3 h-8 w-8" />
+              No listings to show yet.
             </div>
           )}
         </div>
       </section>
 
-      {/* Top Projects Carousel - Only show if there are top projects */}
-      {(featuredLoading || topProjects.length > 0) && (
-        <section className="py-14 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#FFF1D0] via-[#FFFDF8] to-[#F8FAFC]">
-          <div className="container mx-auto px-4">
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-amber-700 shadow-sm">
-                  <Sparkles className="h-3 w-3" />
-                  Elite Collection
-                </span>
-                <h3 className="text-2xl font-bold text-slate-900 mt-2 font-display">
-                  Elite Projects
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">
-                  Signature launches handpicked for premium buyers in{" "}
-                  {selectedCity || "your city"}.
-                </p>
-              </div>
-              {topProjects.length > 0 && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => topProjectsSliderRef.current?.slickPrev()}
-                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
-                  >
-                    <ChevronLeft className="h-5 w-5" />
-                  </button>
-                  <button
-                    onClick={() => topProjectsSliderRef.current?.slickNext()}
-                    className="p-2 rounded-full border border-amber-200 bg-white hover:border-[#C2491D] hover:text-[#C2491D] transition-colors"
-                  >
-                    <ChevronRight className="h-5 w-5" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {featuredLoading ? (
-              <ProjectGridSkeleton variant="tile" count={4} />
-            ) : (
-              <Slider ref={topProjectsSliderRef} {...sliderSettings}>
-                {topProjects.map((property, idx) => (
-                  <div key={property._id} className="px-2">
-                    <ProjectCard project={property} variant="tile" />
-                  </div>
-                ))}
-              </Slider>
-            )}
-          </div>
-        </section>
+      {(featuredLoading || eliteProjects.length > 0) && (
+        <EliteProjects projects={eliteProjects} loading={featuredLoading} scope={featuredScope} />
       )}
 
-      {/* Top Cities */}
-      {showTopCities && topCities.length > 0 && (
-        <section className="py-16 bg-gray-50">
-          <div className="container mx-auto px-4">
-            <motion.div
-              className="text-center mb-12"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              <span className="inline-flex items-center gap-2 bg-orange-50 text-orange-600 px-4 py-1.5 rounded-full text-sm font-medium mb-4">
-                <MapPin className="h-4 w-4" />
-                Popular Locations
-              </span>
-              <h2 className="text-3xl md:text-4xl font-bold mb-4 text-gray-800">
-                Explore Top Cities
-              </h2>
-              <p className="text-lg text-gray-500">
-                Find properties in the most popular locations
-              </p>
-            </motion.div>
+      <WhySection topCities={topCities} />
 
-            <motion.div
-              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5"
-              variants={staggerContainer}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: "-50px" }}
-            >
-              {topCities.map((city, index) => {
-                const gradients = [
-                  "from-red-500 to-rose-500",
-                  "from-orange-500 to-amber-500",
-                  "from-pink-500 to-rose-500",
-                  "from-amber-500 to-orange-500",
-                  "from-emerald-500 to-teal-500",
-                ];
-                return (
-                  <motion.div key={index} variants={scaleIn}>
-                    <Link
-                      href={`/browse?city=${city.city}`}
-                      onClick={() => {
-                        dispatch(setSelectedCity(city.city));
-                        if (typeof window !== "undefined") {
-                          localStorage.setItem("selectedCity", city.city);
-                          localStorage.removeItem("cityIsAutoFallback");
-                        }
-                      }}
-                    >
-                      <motion.div
-                        whileHover={{ y: -8, scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        className="group"
-                      >
-                        <Card className="border-0 shadow-lg hover:shadow-2xl transition-all cursor-pointer overflow-hidden bg-gradient-to-br from-white to-slate-50">
-                          <CardContent className="p-6 text-center relative">
-                            <div
-                              className={`absolute inset-0 bg-gradient-to-br ${gradients[index % 5]} opacity-0 group-hover:opacity-5 transition-opacity`}
-                            />
-                            <motion.div
-                              className={`w-14 h-14 mx-auto mb-4 rounded-xl bg-gradient-to-br ${gradients[index % 5]} flex items-center justify-center shadow-lg`}
-                              whileHover={{ rotate: [0, -10, 10, 0] }}
-                            >
-                              <MapPin className="h-7 w-7 text-white" />
-                            </motion.div>
-                            <h3 className="font-bold text-lg mb-1">
-                              {city.city}
-                            </h3>
-                            <p className="text-sm text-muted-foreground mb-2">
-                              {city.state}
-                            </p>
-                            <span
-                              className={`inline-block px-3 py-1 rounded-full text-xs font-semibold bg-gradient-to-r ${gradients[index % 5]} text-white`}
-                            >
-                              {city.count} Properties
-                            </span>
-                          </CardContent>
-                        </Card>
-                      </motion.div>
-                    </Link>
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          </div>
-        </section>
-      )}
-
-      {/* Trusted Builders Section */}
       {builders.length > 0 && (
-        <section className="py-16 bg-gradient-to-b from-orange-50/40 via-white to-white relative overflow-hidden">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-[#C2491D]/5 rounded-full blur-3xl pointer-events-none" />
-          <div className="container mx-auto px-4 relative">
-            <motion.div
-              className="text-center mb-12"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              <span className="inline-flex items-center gap-2 bg-orange-50 text-orange-600 px-4 py-1.5 rounded-full text-sm font-medium mb-4">
-                <Building2 className="h-4 w-4" />
-                Our Partners
-              </span>
-              <h2 className="text-3xl md:text-4xl font-bold mb-4 text-gray-800">
-                Trusted by Leading{" "}
-                <span className="text-[#C2491D]">Real Estate Ventures</span>
-              </h2>
-              <p className="text-lg text-gray-500">
-                {buildersScopedToCity && selectedCity
-                  ? `Reputed developers building in ${selectedCity}`
-                  : "Partnering with reputed developers to bring you verified, quality projects"}
-              </p>
-            </motion.div>
-
-            {(() => {
-              const repeatCount = Math.max(1, Math.ceil(12 / builders.length));
-              const marqueeBuilders = Array.from(
-                { length: repeatCount },
-                (_, i) => builders.map((b) => ({ ...b, _key: `${b._id}-${i}` })),
-              ).flat();
-
-              return (
-                <div className="[mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
-                  <Slider
-                    // Force a clean remount whenever the underlying builder
-                    // list changes, so react-slick never carries over stale
-                    // internal slide state from a previous list.
-                    key={builders.map((b) => b._id).join(",")}
-                    infinite
-                    autoplay
-                    autoplaySpeed={0}
-                    speed={5000}
-                    cssEase="linear"
-                    arrows={false}
-                    pauseOnHover
-                    slidesToShow={Math.min(6, marqueeBuilders.length)}
-                    slidesToScroll={1}
-                    responsive={[
-                      { breakpoint: 1280, settings: { slidesToShow: Math.min(5, marqueeBuilders.length) } },
-                      { breakpoint: 1024, settings: { slidesToShow: Math.min(4, marqueeBuilders.length) } },
-                      { breakpoint: 768, settings: { slidesToShow: Math.min(3, marqueeBuilders.length) } },
-                      { breakpoint: 480, settings: { slidesToShow: Math.min(2, marqueeBuilders.length) } },
-                    ]}
-                  >
-                    {marqueeBuilders.map((builder) => (
-                      <div key={builder._key} className="px-3 py-2">
-                        <Link href={`/builders/${builder._id}`} className="group block">
-                          <div className="h-28 flex items-center justify-center bg-white border border-gray-100 rounded-2xl shadow-sm group-hover:shadow-xl group-hover:border-[#C2491D]/30 group-hover:-translate-y-1 transition-all duration-300 p-5">
-                            <img
-                              src={optimizeImage(builder.logo?.url, 240)}
-                              loading="lazy" decoding="async"
-                              alt={builder.name}
-                              className="max-w-full max-h-16 object-contain transition-transform duration-300 group-hover:scale-105"
-                            />
-                          </div>
-                          <p className="text-center text-sm font-medium text-gray-700 mt-3 truncate group-hover:text-[#C2491D] transition-colors">
-                            {builder.name}
-                          </p>
-                        </Link>
-                      </div>
-                    ))}
-                  </Slider>
-                </div>
-              );
-            })()}
-          </div>
-        </section>
+        <BuildersMarquee builders={builders} scopedCity={buildersScopedToCity ? selectedCity : null} />
       )}
 
-      {/* CTA Section */}
-      <section className="py-12 md:py-20 bg-transparent">
-        {/* Container restricts width on desktop (max-w-5xl). 
-            px-0 on mobile makes it full width, sm:px-6 adds margins on larger screens.
-          */}
-        <div className="container mx-auto px-0 sm:px-6 lg:px-8 max-w-5xl">
-          <div className="relative overflow-hidden rounded-t-3xl sm:rounded-t-3xl shadow-t-2xl py-16 md:py-20">
-            {/* Background Gradients & Patterns */}
-            <div className="absolute inset-0 bg-gradient-to-br from-[#C2491D] via-[#9E3A15] to-[#7E2E10]" />
-            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzRjMC0yIDItNCAyLTRzMiAyIDIgNGMwIDAtMiAyLTIgMnMtMi0yLTItMnoiLz48L2c+PC9nPjwvc3ZnPg==')] opacity-30" />
-
-            {/* Floating Elements */}
-            <motion.div
-              className="absolute top-10 left-10 w-20 h-20 bg-white/10 rounded-full blur-xl hidden sm:block"
-              animate={{ y: [0, 20, 0], scale: [1, 1.1, 1] }}
-              transition={{ duration: 4, repeat: Infinity }}
-            />
-            <motion.div
-              className="absolute bottom-10 right-10 w-32 h-32 bg-white/10 rounded-full blur-xl hidden sm:block"
-              animate={{ y: [0, -20, 0], scale: [1, 1.2, 1] }}
-              transition={{ duration: 5, repeat: Infinity }}
-            />
-
-            {/* Content */}
-            <div className="container mx-auto px-6 text-center relative z-10">
-              <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6 }}
-              >
-                <motion.div
-                  initial={{ scale: 0 }}
-                  whileInView={{ scale: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ type: "spring", delay: 0.2 }}
-                  className="w-16 h-16 md:w-20 md:h-20 mx-auto mb-6 md:mb-8 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-inner"
-                >
-                  <HomeIcon className="h-8 w-8 md:h-10 md:w-10 text-white" />
-                </motion.div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6 text-white tracking-tight">
-                  Ready to Find Your Perfect Property?
-                </h2>
-                <p className="text-base md:text-xl mb-8 md:mb-10 text-white/90 max-w-2xl mx-auto font-medium">
-                  Join thousands of happy homeowners who found their dream home
-                  with us.
-                </p>
-
-                <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-                  <Link href="/browse" className="w-full sm:w-auto">
-                    <Button
-                      size="lg"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base bg-white text-[#C2491D] hover:bg-gray-50 shadow-xl hover:shadow-2xl transition-all duration-300 rounded-xl font-bold flex items-center justify-center"
-                    >
-                      Browse Properties
-                      <ArrowRight className="ml-2 h-5 w-5" />
-                    </Button>
-                  </Link>
-                  <Link href="/contact" className="w-full sm:w-auto">
-                    <Button
-                      size="lg"
-                      variant="outline"
-                      className="w-full sm:w-auto h-12 md:h-14 px-8 text-base border-2 border-white/40 text-white bg-white/10 hover:bg-white/20 hover:border-white/60 transition-all duration-300 rounded-xl font-bold"
-                    >
-                      Contact Us
-                    </Button>
-                  </Link>
-                </div>
-              </motion.div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <ContactPanel office={office} />
     </Layout>
   );
 }
 
+/* ------------------------------------------------------------------------ */
+/* Hero                                                                      */
+/* ------------------------------------------------------------------------ */
+
+function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount }) {
+  const frameRef = useRef(null);
+  const { scrollYProgress } = useScroll({ target: frameRef, offset: ["start start", "end start"] });
+  // Gentle parallax: the photo drifts slower than the page (transform only).
+  const imageY = useTransform(scrollYProgress, [0, 1], ["0%", "14%"]);
+
+  return (
+    <section className="relative pb-6 pt-8 sm:pt-10" aria-label="Search properties">
+      <div className="container">
+        <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr] lg:items-end">
+          <div>
+            <motion.p
+              className="eyebrow"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: EASE }}
+            >
+              Residential · Commercial · New launches
+            </motion.p>
+            <MaskLines
+              as="h1"
+              onMount
+              delay={0.05}
+              lines={["Find the address", "that fits your life."]}
+              className="mt-5 font-display text-[clamp(2.6rem,6vw,5rem)] font-light leading-[0.95] tracking-display text-ink"
+            />
+          </div>
+          <motion.div
+            className="flex flex-col gap-6 lg:items-end lg:pb-2 lg:text-right"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EASE, delay: 0.25 }}
+          >
+            <p className="max-w-sm text-[15px] leading-relaxed text-ink-muted">
+              Flats, villas, plots and offices from builders and owners — with prices, RERA details and a
+              direct line to our desk.
+            </p>
+            {totalListings > 0 && (
+              <dl className="flex gap-8">
+                <div>
+                  <dt className="text-[11px] uppercase tracking-[0.16em] text-ink-muted">Live listings</dt>
+                  <dd className="font-display text-4xl font-light text-ink tabular-nums">{totalListings}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase tracking-[0.16em] text-ink-muted">Cities</dt>
+                  <dd className="font-display text-4xl font-light text-ink tabular-nums">{cityCount}</dd>
+                </div>
+              </dl>
+            )}
+          </motion.div>
+        </div>
+
+        {/* Framed photo */}
+        <motion.div
+          ref={frameRef}
+          className="relative mt-8 aspect-[4/3] overflow-hidden rounded-panel bg-ink sm:aspect-[16/10] lg:aspect-auto lg:h-[clamp(360px,50vh,560px)]"
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.7, ease: EASE, delay: 0.1 }}
+        >
+          {heroProperty && (
+            <motion.img
+              src={optimizeImage(heroProperty.photos[0].url, 1800)}
+              alt={`${propertyHeadline(heroProperty)} in ${propertyLocation(heroProperty)}`}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              style={{ y: imageY }}
+              className="absolute inset-x-0 -top-[8%] h-[116%] w-full object-cover will-change-transform"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/30" />
+
+          {/* Buy / New Projects pill tabs */}
+          <div
+            role="tablist"
+            aria-label="Search mode"
+            className="absolute left-4 top-4 flex rounded-full bg-white/15 p-1 ring-1 ring-inset ring-white/30 sm:left-6 sm:top-6"
+          >
+            {HERO_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={cn(
+                  "relative rounded-full px-4 py-2 text-sm font-semibold transition-colors",
+                  activeTab === tab.key ? "text-ink" : "text-white hover:text-white/80",
+                )}
+              >
+                {activeTab === tab.key && (
+                  <motion.span
+                    layoutId="hero-tab"
+                    className="absolute inset-0 -z-0 rounded-full bg-white"
+                    transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                  />
+                )}
+                <span className="relative">{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {heroProperty && (
+            <Link
+              href={`/property/${heroProperty._id}`}
+              className="group absolute bottom-16 left-4 right-4 flex max-w-md items-end justify-between gap-4 rounded-tile bg-white/95 p-4 text-ink sm:bottom-20 sm:left-6 sm:right-auto md:bottom-24"
+            >
+              <span className="min-w-0">
+                <PropertyTags property={heroProperty} max={2} />
+                <span className="mt-2 block truncate font-display text-lg font-normal">{propertyHeadline(heroProperty)}</span>
+                <span className="block truncate text-[13px] text-ink-muted">
+                  {propertyLocation(heroProperty)} · <span className="font-semibold text-ink tabular-nums">{displayPrice(heroProperty)}</span>
+                </span>
+              </span>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white transition-transform duration-300 group-hover:rotate-45">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
+            </Link>
+          )}
+        </motion.div>
+
+        {/* Search docks onto the frame's lower edge — outside the clipped frame so dropdowns are never cut off. */}
+        <motion.div
+          className="relative z-30 mx-auto -mt-10 max-w-5xl px-2 sm:-mt-12 sm:px-6"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: EASE, delay: 0.3 }}
+        >
+          <HeroSearch activeTab={activeTab} selectedCity={selectedCity} />
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* City index                                                                */
+/* ------------------------------------------------------------------------ */
+
+function CityIndex({ topCities, totalListings, selectedCity, onPick }) {
+  return (
+    <section className="py-16 sm:py-20" aria-labelledby="cities-heading">
+      <div className="container">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+          <p id="cities-heading" className="eyebrow">Where we list</p>
+          <p className="text-sm text-ink-muted">Counts are live — tap a city to browse it.</p>
+        </div>
+        <motion.ul
+          className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-y border-line py-8"
+          variants={staggerParent}
+          initial="hidden"
+          whileInView="show"
+          viewport={VIEWPORT}
+        >
+          <motion.li variants={staggerChild}>
+            <Link
+              href="/browse"
+              className="group inline-flex items-start font-display text-[clamp(1.9rem,4vw,3.25rem)] font-light leading-none tracking-display text-ink"
+            >
+              <span className="relative">
+                All cities
+                <span className="absolute -bottom-1 left-0 h-px w-full origin-left scale-x-0 bg-ink transition-transform duration-500 group-hover:scale-x-100" />
+              </span>
+              <sup className="ml-1.5 mt-1 font-sans text-xs font-semibold text-terracotta-600 tabular-nums">
+                {totalListings}
+              </sup>
+            </Link>
+          </motion.li>
+          {topCities.map((city) => (
+            <motion.li key={city.city} variants={staggerChild}>
+              <Link
+                href={`/browse?city=${encodeURIComponent(city.city)}`}
+                onClick={() => onPick(city.city)}
+                title={`${pluralize(city.count, "Property", "Properties")} in ${city.city}`}
+                className={cn(
+                  "group inline-flex items-start font-display text-[clamp(1.9rem,4vw,3.25rem)] font-light leading-none tracking-display transition-colors",
+                  selectedCity === city.city ? "text-terracotta-700" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                <span className="relative">
+                  {city.city}
+                  <span className="absolute -bottom-1 left-0 h-px w-full origin-left scale-x-0 bg-current transition-transform duration-500 group-hover:scale-x-100" />
+                </span>
+                <sup className="ml-1.5 mt-1 font-sans text-xs font-semibold text-terracotta-600 tabular-nums">{city.count}</sup>
+              </Link>
+            </motion.li>
+          ))}
+        </motion.ul>
+        <div className="mt-4 flex flex-wrap gap-2 text-[13px] text-ink-muted">
+          {topCities.map((c) => (
+            <span key={c.city} className="rounded-full bg-mist px-3 py-1 tabular-nums">
+              {c.city}: {pluralize(c.count, "Property", "Properties")}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Elite projects — dark slide with numbered tab rail                        */
+/* ------------------------------------------------------------------------ */
+
+function EliteProjects({ projects, loading, scope }) {
+  const [active, setActive] = useState(0);
+  const current = projects[Math.min(active, projects.length - 1)];
+
+  useEffect(() => setActive(0), [projects]);
+
+  return (
+    <section className="bg-ink py-20 text-white sm:py-28" aria-label="Elite projects">
+      <div className="container">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-terracotta-400" />
+              {scope ? `Elite projects · ${scope}` : "Elite projects · all cities"}
+            </p>
+            <MaskLines
+              lines={["Signature launches,", "picked by our desk"]}
+              className="mt-4 font-display text-[clamp(2rem,4.4vw,3.5rem)] font-light leading-[1] tracking-display"
+            />
+          </div>
+          <p className="max-w-xs text-sm text-white/60 md:text-right">
+            Top projects and premium listings flagged by the VSK Estates team.
+          </p>
+        </div>
+
+        {loading || !current ? (
+          <div className="mt-12 aspect-[16/9] animate-pulse rounded-panel bg-white/5" />
+        ) : (
+          <div className="mt-12 grid gap-6 lg:grid-cols-[1fr_320px]">
+            <div className="relative overflow-hidden rounded-panel bg-white/5">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={current._id}
+                  initial={{ opacity: 0, scale: 1.02 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.45, ease: EASE }}
+                  className="grid md:grid-cols-[1.25fr_1fr]"
+                >
+                  <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[440px]">
+                    <img
+                      src={optimizeImage(current.photos?.[0]?.url, 1200)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-6 bg-white p-6 text-ink sm:p-8">
+                    <div className="flex items-start justify-between gap-4">
+                      <PropertyTags property={current} max={3} />
+                      <span className="font-display text-sm text-ink-muted tabular-nums">
+                        {String(Math.min(active, projects.length - 1) + 1).padStart(2, "0")} / {String(projects.length).padStart(2, "0")}
+                      </span>
+                    </div>
+                    <div>
+                      {current.builder?.name && (
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-ink-muted">{current.builder.name}</p>
+                      )}
+                      <h3 className="mt-2 font-display text-3xl font-light leading-tight tracking-tight">
+                        {propertyHeadline(current)}
+                      </h3>
+                      <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-muted">
+                        <MapPin className="h-4 w-4" />
+                        {propertyLocation(current)}
+                      </p>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-2xl bg-sand p-4">
+                        <dt className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">Price</dt>
+                        <dd className="mt-1 font-semibold tabular-nums">{displayPrice(current)}</dd>
+                      </div>
+                      <div className="rounded-2xl bg-sky p-4">
+                        <dt className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">Status</dt>
+                        <dd className="mt-1 font-semibold">{possessionLabel(current.possession_status) || "On request"}</dd>
+                      </div>
+                    </dl>
+                    <Link
+                      href={`/property/${current._id}`}
+                      className="mt-auto inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
+                    >
+                      View details
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* Tab rail */}
+            <ol className="flex gap-2 overflow-x-auto no-scrollbar lg:flex-col lg:overflow-visible" role="tablist" aria-label="Elite projects">
+              {projects.map((p, i) => {
+                const isActive = i === Math.min(active, projects.length - 1);
+                return (
+                  <li key={p._id} className="shrink-0 lg:shrink">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActive(i)}
+                      className={cn(
+                        "relative flex w-64 items-center gap-4 rounded-tile px-4 py-4 text-left transition-colors lg:w-full",
+                        isActive ? "text-ink" : "text-white/70 hover:text-white",
+                      )}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="elite-rail"
+                          className="absolute inset-0 rounded-tile bg-white"
+                          transition={{ type: "spring", stiffness: 380, damping: 34 }}
+                        />
+                      )}
+                      <span className="relative font-display text-sm tabular-nums">{String(i + 1).padStart(2, "0")}.</span>
+                      <span className="relative min-w-0">
+                        <span className="block truncate text-sm font-semibold">{propertyHeadline(p)}</span>
+                        <span className={cn("block truncate text-xs", isActive ? "text-ink-muted" : "text-white/50")}>
+                          {propertyLocation(p)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Why VSK — scroll-driven fanned cards                                     */
+/* ------------------------------------------------------------------------ */
+
+const FAN = [
+  { rotate: -7, x: "54%", y: 30 },
+  { rotate: -2.5, x: "18%", y: 10 },
+  { rotate: 2.5, x: "-18%", y: 10 },
+  { rotate: 7, x: "-54%", y: 30 },
+];
+
+function FanCard({ progress, index, enabled, className, children }) {
+  const f = FAN[index];
+  // Cards start gathered in the middle, then spread into a row as the section scrolls in.
+  const x = useTransform(progress, [0, 1], [f.x, "0%"]);
+  const y = useTransform(progress, [0, 1], [f.y, 0]);
+  const rotate = useTransform(progress, [0, 1], [f.rotate, f.rotate / 3]);
+  return (
+    <motion.li style={enabled ? { x, y, rotate } : undefined} className={cn("will-change-transform", className)}>
+      {children}
+    </motion.li>
+  );
+}
+
+function WhySection({ topCities }) {
+  const ref = useRef(null);
+  const isDesktop = useIsDesktop();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
+  const cityNames = topCities.map((c) => c.city);
+  const cityLine =
+    cityNames.length > 1
+      ? `${cityNames.slice(0, -1).join(", ")} and ${cityNames[cityNames.length - 1]}`
+      : cityNames[0] || "major Indian cities";
+
+  const cards = [
+    {
+      tone: "bg-sand text-ink",
+      icon: BadgeCheck,
+      title: "RERA details, upfront",
+      body: "Where a project is registered, its RERA number sits on the listing — no chasing.",
+    },
+    {
+      tone: "bg-sky text-ink",
+      icon: MapPin,
+      title: cityNames.length ? `${pluralize(cityNames.length, "city", "cities")}, one desk` : "One desk",
+      body: `Listings across ${cityLine}, handled from our Jaipur office.`,
+    },
+    {
+      tone: "bg-terracotta-600 text-white",
+      icon: Ruler,
+      title: "Bigha to sq.ft in a tap",
+      body: "Convert Gaj, Bigha, Acre and more before you compare prices.",
+      href: "/area-converter",
+      cta: "Open converter",
+    },
+    {
+      tone: "bg-ink text-white",
+      icon: Newspaper,
+      title: "Read the market",
+      body: "Guides and notes on buying, pricing and paperwork.",
+      href: "/insights",
+      cta: "Real estate insights",
+    },
+  ];
+
+  return (
+    <section ref={ref} className="relative overflow-x-clip py-20 sm:py-28" aria-labelledby="why-heading">
+      <div className="container">
+        <div className="mx-auto max-w-3xl text-center">
+          <Reveal y={12}>
+            <p className="eyebrow justify-center">Why VSK Estates</p>
+          </Reveal>
+          <h2 id="why-heading" className="sr-only">Why VSK Estates</h2>
+          <MaskLines
+            as="p"
+            lines={["Property search,", "minus the guesswork."]}
+            className="mt-5 font-display text-[clamp(2rem,4.6vw,3.75rem)] font-light leading-[1] tracking-display text-ink"
+          />
+        </div>
+
+        <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {cards.map((card, i) => {
+            const Icon = card.icon;
+            const inner = (
+              <div className={cn("flex aspect-[4/5] flex-col justify-between rounded-tile p-6", card.tone)}>
+                <Icon className="h-6 w-6" aria-hidden />
+                <div>
+                  <p className="font-display text-2xl font-light leading-tight">{card.title}</p>
+                  <p className="mt-3 text-sm leading-relaxed opacity-80">{card.body}</p>
+                  {card.cta && (
+                    <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold">
+                      {card.cta}
+                      <ArrowUpRight className="h-4 w-4" />
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+            return (
+              <FanCard key={card.title} progress={scrollYProgress} index={i} enabled={isDesktop}>
+                {card.href ? (
+                  <Link href={card.href} className="block transition-transform duration-300 hover:-translate-y-1">
+                    {inner}
+                  </Link>
+                ) : (
+                  inner
+                )}
+              </FanCard>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Builders marquee (pure CSS transform animation)                           */
+/* ------------------------------------------------------------------------ */
+
+function BuildersMarquee({ builders, scopedCity }) {
+  // Repeat so one half of the track is always wider than the viewport, then duplicate for the seamless loop.
+  const repeat = Math.max(1, Math.ceil(8 / builders.length));
+  const half = Array.from({ length: repeat }, () => builders).flat();
+  const track = [...half, ...half];
+
+  return (
+    <section className="border-y border-line bg-white py-16" aria-labelledby="builders-heading">
+      <div className="container flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow">Developers</p>
+          <h2 id="builders-heading" className="mt-3 font-display text-3xl font-light tracking-display text-ink">
+            {scopedCity ? `Building in ${scopedCity}` : "Developers we work with"}
+          </h2>
+        </div>
+        <p className="text-sm text-ink-muted">{pluralize(builders.length, "developer")} on VSK Estates</p>
+      </div>
+
+      <div className="group relative mt-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
+        <ul className="flex w-max animate-marquee gap-4 group-hover:[animation-play-state:paused]">
+          {track.map((builder, i) => (
+            <li key={`${builder._id}-${i}`} aria-hidden={i >= half.length || undefined}>
+              <Link
+                href={`/builders/${builder._id}`}
+                tabIndex={i >= half.length ? -1 : undefined}
+                className="flex h-24 w-48 flex-col items-center justify-center gap-2 rounded-tile border border-line bg-paper px-5 transition-colors hover:border-ink/30"
+              >
+                {builder.logo?.url ? (
+                  <img
+                    src={optimizeImage(builder.logo.url, 240)}
+                    alt={builder.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="max-h-10 max-w-full object-contain mix-blend-multiply"
+                  />
+                ) : (
+                  <Building2 className="h-6 w-6 text-ink-muted" />
+                )}
+                <span className="max-w-full truncate text-xs font-medium text-ink-muted">{builder.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Contact panel                                                             */
+/* ------------------------------------------------------------------------ */
+
+function ContactPanel({ office }) {
+  const phone = office.phone;
+  const email = office.email;
+  return (
+    <section className="py-20 sm:py-28" aria-labelledby="contact-heading">
+      <div className="container">
+        <Reveal className="grid overflow-hidden rounded-panel bg-sand lg:grid-cols-[1.2fr_1fr]">
+          <div className="p-8 sm:p-12">
+            <p className="eyebrow">Talk to our desk</p>
+            <h2 id="contact-heading" className="mt-5 font-display text-[clamp(2rem,4vw,3.25rem)] font-light leading-[1.02] tracking-display text-ink">
+              Shortlisted something? We’ll arrange the visit.
+            </h2>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                href="/contact"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
+              >
+                Send an enquiry
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              {phone && (
+                <a
+                  href={`tel:${phone.replace(/\s+/g, "")}`}
+                  className="inline-flex h-12 items-center gap-2 rounded-full border border-ink/20 bg-white px-6 text-sm font-semibold text-ink transition-colors hover:border-ink"
+                >
+                  <Phone className="h-4 w-4" />
+                  <span className="tabular-nums">{phone}</span>
+                </a>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col justify-end gap-5 border-t border-ink/10 p-8 sm:p-12 lg:border-l lg:border-t-0">
+            <div className="flex gap-3">
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-terracotta-600" />
+              <address className="not-italic leading-relaxed text-ink">{officeAddress(office)}</address>
+            </div>
+            {email && (
+              <a href={`mailto:${email}`} className="flex items-center gap-3 text-ink hover:text-terracotta-700">
+                <Mail className="h-5 w-5 shrink-0 text-terracotta-600" />
+                {email}
+              </a>
+            )}
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 export async function getServerSideProps({ req }) {
-  const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`;
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`;
 
   try {
     const [latestRes, topCitiesRes] = await Promise.all([
@@ -1478,72 +926,4 @@ export async function getServerSideProps({ req }) {
       },
     };
   }
-}
-
-function PropertyCard({ property, index = 0 }) {
-  const router = useRouter();
-
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(price);
-  };
-
-  return (
-    <motion.div variants={fadeInUp} whileHover={{ y: -8 }} className="group">
-      <Card
-        className="border border-gray-100 shadow-lg hover:shadow-2xl transition-all cursor-pointer overflow-hidden bg-white"
-        onClick={() => router.push(`/property/${property._id}`)}
-      >
-        <div className="relative h-52 overflow-hidden">
-          <img
-            src={optimizeImage(property.photos[0]?.url, 600) || PLACEHOLDER_IMAGE}
-            loading="lazy" decoding="async"
-            alt={property.address.property_address}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-          <div className="absolute top-3 right-3">
-            <span className="bg-[#C2491D] text-white px-3 py-1 rounded-full text-sm font-medium shadow-lg">
-              {formatUsage(property.usage_type)}
-            </span>
-          </div>
-          <div className="absolute bottom-3 left-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-            <span className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded text-xs font-medium flex items-center gap-1">
-              <Bed className="h-3 w-3" /> {property.nums_bedrooms}
-            </span>
-            <span className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded text-xs font-medium flex items-center gap-1">
-              <Bath className="h-3 w-3" /> {property.nums_bathrooms}
-            </span>
-            <span className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded text-xs font-medium flex items-center gap-1">
-              <Maximize className="h-3 w-3" /> {property.square_feet}
-            </span>
-          </div>
-        </div>
-        <CardContent className="p-5">
-          <h3 className="font-bold text-lg mb-2 line-clamp-1 group-hover:text-[#C2491D] transition-colors">
-            {property.address.property_address}
-          </h3>
-          <p className="text-gray-500 mb-4 flex items-center gap-1.5 text-sm">
-            <MapPin className="h-4 w-4 text-[#C2491D]" />
-            {property.address.city}, {property.address.state}
-          </p>
-          <div className="flex items-center justify-between pt-4 border-t">
-            <span className="text-xl font-bold text-[#C2491D]">
-              {formatPrice(property.price)}
-            </span>
-            <Button
-              size="sm"
-              className="rounded-lg bg-[#C2491D] hover:bg-[#9E3A15] text-white"
-            >
-              View Details
-              <ArrowRight className="ml-1 h-4 w-4" />
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </motion.div>
-  );
 }

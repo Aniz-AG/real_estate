@@ -10,8 +10,6 @@ import axios from 'axios';
 import { MotionConfig } from 'framer-motion';
 import { Archivo, Manrope } from 'next/font/google';
 import '@/styles/globals.css';
-import 'slick-carousel/slick/slick.css';
-import 'slick-carousel/slick/slick-theme.css';
 
 // Two families only: Archivo (display, variable width + weight) and Manrope (UI/body).
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], display: 'swap' });
