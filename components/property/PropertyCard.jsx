@@ -39,7 +39,7 @@ export function PropertyTags({ property, className, tone = "light", max = 4 }) {
                 : "bg-mist text-ink"
               : t.strong
                 ? "bg-white text-ink"
-                : "bg-white/15 text-white ring-1 ring-inset ring-white/25",
+                : "bg-black/50 text-white ring-1 ring-inset ring-white/20",
           )}
         >
           {t.icon && <BadgeCheck className="h-3 w-3" aria-hidden />}
@@ -179,7 +179,7 @@ export function ListingCard({
         </Link>
         <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/30 to-transparent" />
         <PropertyTags property={property} tone="dark" max={2} className="absolute left-3 top-3" />
-        <div className="absolute right-3 top-3 flex gap-1.5">
+        <div className="absolute right-3 top-3 z-10 flex gap-1.5">
           {onShare && (
             <button
               type="button"
@@ -214,7 +214,7 @@ export function ListingCard({
           <button
             type="button"
             onClick={onQuickView}
-            className="absolute bottom-3 right-3 inline-flex translate-y-2 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink opacity-0 shadow-sm transition-[opacity,transform] duration-300 focus:translate-y-0 focus:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
+            className="absolute bottom-3 right-3 z-10 inline-flex translate-y-2 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink opacity-0 shadow-sm transition-[opacity,transform] duration-300 focus:translate-y-0 focus:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100"
           >
             <Eye className="h-3.5 w-3.5" />
             Quick view

@@ -1,55 +1,41 @@
 import { createPortal } from "react-dom";
 import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
-import React, {
-  useEffect,
-  useState,
-  useRef,
-  useCallback,
-  useMemo,
-} from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/router";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import ProjectCard from "@/components/ProjectCard";
-import { PropertyGridSkeleton } from "@/components/skeletons/PropertyCardSkeleton";
 import { ProjectGridSkeleton } from "@/components/skeletons/ProjectCardSkeleton";
-import { Button } from "@/components/ui/button";
-import { PRICE_UNIT_LABELS, formatPriceDisplay } from "@/lib/constants";
+import { ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
+import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { PRICE_UNIT_LABELS } from "@/lib/constants";
+import { searchProperties, setSelectedCity, INDIA_CITIES } from "@/redux/slices/propertySlice";
 import {
-  searchProperties,
-  setSelectedCity,
-  INDIA_CITIES,
-} from "@/redux/slices/propertySlice";
-import {
-  Bed,
-  Bath,
-  Maximize,
   MapPin,
   Search,
   X,
   ChevronDown,
-  ChevronUp,
   Grid3X3,
   List,
-  ArrowRight,
+  ArrowUpRight,
   Building2,
-  Home as HomeIcon,
-  Heart,
-  Share2,
   Phone,
-  Filter,
   Check,
   SlidersHorizontal,
-  Calendar,
-  Layers,
   MessageCircle,
   Copy,
+  ArrowDownUp,
+  BadgeCheck,
+  Plus,
 } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { userExist } from "@/redux/slices/userSlice";
+import { formatLabel, cn } from "@/lib/utils";
+import { displayPrice, possessionLabel, propertyArea, propertyHeadline, propertyLocation, usageLabel } from "@/lib/format";
 
 // Filter Options Data
 const FILTER_OPTIONS = {
@@ -217,13 +203,22 @@ const SEARCH_PROPERTY_TYPES = [
   { label: "Farm House", value: "farm_house" },
 ];
 
-const LAND_PROPERTY_TYPES = new Set([
-  "plot",
-  "land",
-  "commercial_land",
-  "agricultural_land",
-  "farm_house",
-]);
+const SORT_OPTIONS = [
+  { label: "Relevance", value: "relevance" },
+  { label: "Price: low to high", value: "price_low" },
+  { label: "Price: high to low", value: "price_high" },
+  { label: "Most recent", value: "newest" },
+  { label: "Rate/sqft: low to high", value: "rate_low" },
+  { label: "Rate/sqft: high to low", value: "rate_high" },
+];
+
+const USAGE_OPTIONS = [
+  { label: "Buy", value: "sale" },
+  { label: "Rent", value: "rent" },
+  { label: "Lease", value: "lease" },
+];
+
+const LAND_PROPERTY_TYPES = new Set(["plot", "land", "commercial_land", "agricultural_land", "farm_house"]);
 
 const BHK_PROPERTY_TYPES = new Set([
   "flat",
@@ -237,17 +232,16 @@ const BHK_PROPERTY_TYPES = new Set([
   "house",
 ]);
 
+const AMENITY_LABELS = FILTER_OPTIONS.amenities.reduce((acc, a) => {
+  acc[a.value] = a.label;
+  return acc;
+}, {});
+
 // Renders dropdown/menu content into document.body via a portal, positioned
-// from the trigger's actual screen coordinates. The top search bar's dropdown
-// panels used to be nested (absolute + z-index) inside the sticky search bar,
-// which itself lives inside <main>, a sibling of the page's content sections
-// below it — verified empirically (via getBoundingClientRect/elementFromPoint
-// in a headless browser) that Chromium renders those later sibling sections
-// on top of the sticky bar's overflowing absolute children regardless of the
-// z-index used inside it. A portal sidesteps the whole ancestor-stacking
-// question by rendering straight onto <body> with its own independent,
-// unambiguous z-index — the standard fix real component libraries (Radix,
-// MUI, Headless UI) use for exactly this class of bug.
+// from the trigger's actual screen coordinates. Panels nested inside the
+// sticky toolbar get painted under later sibling sections regardless of
+// z-index, so they live on <body> with their own z-index (the standard fix
+// Radix/MUI/Headless UI use for this class of bug).
 function DropdownPortal({ anchorRef, isOpen, align = "left", children }) {
   const [coords, setCoords] = useState(null);
 
@@ -262,10 +256,7 @@ function DropdownPortal({ anchorRef, isOpen, align = "left", children }) {
       setCoords({
         top: rect.bottom + window.scrollY + 8,
         left: align === "right" ? undefined : rect.left + window.scrollX,
-        right:
-          align === "right"
-            ? window.innerWidth - rect.right - window.scrollX
-            : undefined,
+        right: align === "right" ? window.innerWidth - rect.right - window.scrollX : undefined,
       });
     };
     updatePosition();
@@ -282,13 +273,7 @@ function DropdownPortal({ anchorRef, isOpen, align = "left", children }) {
   return createPortal(
     <div
       data-dropdown-portal="true"
-      style={{
-        position: "absolute",
-        top: coords.top,
-        left: coords.left,
-        right: coords.right,
-        zIndex: 99999,
-      }}
+      style={{ position: "absolute", top: coords.top, left: coords.left, right: coords.right, zIndex: 9990 }}
     >
       {children}
     </div>,
@@ -296,337 +281,250 @@ function DropdownPortal({ anchorRef, isOpen, align = "left", children }) {
   );
 }
 
-// Defined at module scope (not inside BrowseProperty) so its identity stays
-// stable across renders — otherwise React treats it as a brand-new component
-// type on every parent re-render (e.g. opening a dropdown) and remounts every
-// card in the list, which is what caused the results list to visibly flicker.
-function PropertyCard({
-  property,
-  viewMode,
-  isLiked,
-  isAuthenticated,
-  onLikeToggle,
-  onContactClick,
-}) {
-  const mainImage = property.photos?.[0]?.url || PLACEHOLDER_IMAGE;
-  const photoCount = property.photos?.length || 0;
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+const popoverClass =
+  "rounded-tile border border-line bg-white p-2 shadow-[0_30px_80px_-30px_rgba(22,20,15,0.4)]";
 
-  const handleShare = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const propertyUrl = `${baseUrl}/property/${property._id}`;
-    const usageLabel =
-      property.usage_type === "rent"
-        ? "Rent"
-        : property.usage_type === "lease"
-          ? "Lease"
-          : "Sale";
-    const title = `${property.bhk_type || ""} ${property.property_type?.replace(/_/g, " ")} for ${usageLabel} in ${property.address?.city}`;
-    const price =
-      property.price >= 10000000
-        ? `₹${(property.price / 10000000).toFixed(2)} Cr`
-        : property.price >= 100000
-          ? `₹${(property.price / 100000).toFixed(2)} Lac`
-          : `₹${property.price?.toLocaleString("en-IN")}`;
-    const message = `Check out this property: ${title}\nPrice: ${price}\nArea: ${property.square_feet || property.covered_area} sqft\n\n${propertyUrl}`;
-    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, "_blank");
-  };
+const popoverMotion = {
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] },
+};
+
+// Module-scope (stable identity) so chips never remount on parent renders.
+function ToggleChip({ label, selected, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
+        selected ? "border-ink bg-ink text-white" : "border-line bg-white text-ink-soft hover:border-ink/40",
+      )}
+    >
+      {selected ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3 text-ink-muted" />}
+      {label}
+    </button>
+  );
+}
+
+function SelectField({ value, onChange, options, label }) {
+  return (
+    <select
+      value={value}
+      onChange={onChange}
+      aria-label={label}
+      className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-ink focus:outline-none"
+    >
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const shareOnWhatsApp = (property) => {
+  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+  const propertyUrl = `${baseUrl}/property/${property._id}`;
+  const title = `${property.bhk_type || ""} ${property.property_type?.replace(/_/g, " ")} for ${usageLabel(property.usage_type)} in ${property.address?.city}`;
+  const message = `Check out this property: ${title}\nPrice: ${displayPrice(property)}\nArea: ${property.square_feet || property.covered_area} sqft\n\n${propertyUrl}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank");
+};
+
+const contactFor = (property) => ({
+  name: property.contact_person_name || property.uploaded_by?.username || property.builder_name || "Sales Person",
+  phone: property.contact_phone || property.uploaded_by?.phone,
+  whatsapp: property.contact_whatsapp || property.contact_phone || property.uploaded_by?.phone,
+  city: property.uploaded_by?.city,
+  propertyTitle: `${property.bhk_type || ""} ${property.property_type?.replace(/_/g, " ")} in ${property.address?.city}`,
+  propertyId: property._id,
+});
+
+function ContactButton({ property, isAuthenticated, onContactClick, className }) {
+  if (isAuthenticated) {
+    return (
+      <button
+        type="button"
+        onClick={() => onContactClick(contactFor(property))}
+        className={cn(
+          "inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-white transition-colors hover:bg-ink-soft",
+          className,
+        )}
+      >
+        <Phone className="h-4 w-4" />
+        Contact sales person
+      </button>
+    );
+  }
+  return (
+    <Link
+      href={`/login?redirect=/property/${property._id}`}
+      className={cn(
+        "inline-flex h-10 w-full items-center justify-center rounded-full border border-ink px-4 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white",
+        className,
+      )}
+    >
+      Login to contact
+    </Link>
+  );
+}
+
+/* Quick View: the essentials of a listing without leaving the results. */
+function QuickView({ property, onOpenChange, isAuthenticated, onContactClick, isLiked, onLike }) {
+  const [photo, setPhoto] = useState(0);
+  useEffect(() => setPhoto(0), [property?._id]);
+  if (!property) return null;
+
+  const photos = property.photos?.length ? property.photos : [{ url: PLACEHOLDER_IMAGE }];
+  const amenities = Object.entries(property.amenities || {})
+    .filter(([, v]) => v === true)
+    .map(([k]) => AMENITY_LABELS[k] || formatLabel(k))
+    .slice(0, 8);
+  const facts = [
+    ["Area", propertyArea(property)],
+    ["Status", possessionLabel(property.possession_status)],
+    ["Furnishing", property.furnishing && formatLabel(property.furnishing)],
+    ["Facing", property.facing && formatLabel(property.facing.replace(/-/g, " "))],
+    ["Floor", property.floor_number],
+    ["Bedrooms", property.nums_bedrooms > 0 && property.nums_bedrooms],
+    ["Bathrooms", property.nums_bathrooms > 0 && property.nums_bathrooms],
+  ].filter(([, v]) => v);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
-    >
-      <div
-        className={`flex ${viewMode === "list" ? "flex-col md:flex-row" : "flex-col"}`}
-      >
-        <div
-          className={`relative ${viewMode === "list" ? "w-full md:w-72 h-52 md:h-48" : "w-full h-48"}`}
-        >
-          <Link href={`/property/${property._id}`}>
-            <img
-              src={optimizeImage(mainImage, 600)}
-              alt={property.title || "Property"}
-              loading="lazy" decoding="async"
-              className="w-full h-full object-cover"
-            />
-          </Link>
-          {photoCount > 1 && (
-            <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded">
-              {photoCount}+ Photos
+    <Dialog open={!!property} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92dvh] max-w-4xl gap-0 overflow-y-auto p-0">
+        <div className="grid md:grid-cols-[1.15fr_1fr]">
+          <div className="bg-mist p-3">
+            <div className="relative aspect-[4/3] overflow-hidden rounded-tile bg-mist">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.img
+                  key={photos[photo]?.url}
+                  src={optimizeImage(photos[photo]?.url, 1000)}
+                  alt={`${propertyHeadline(property)} — photo ${photo + 1}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              </AnimatePresence>
+              <PropertyTags property={property} tone="dark" max={3} className="absolute left-3 top-3" />
             </div>
-          )}
-          <div className="absolute bottom-2 right-2 text-white text-xs bg-black/50 px-2 py-1 rounded">
-            Posted: {new Date(property.createdAt).toLocaleDateString()}
-          </div>
-        </div>
-
-        <div className="flex-1 p-4">
-          <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-3">
-            <div className="flex-1">
-              <Link href={`/property/${property._id}`}>
-                <h3 className="text-base font-semibold text-gray-800 hover:text-primary">
-                  {property.bhk_type && `${property.bhk_type} `}
-                  {property.property_type
-                    ?.replace(/_/g, " ")
-                    .replace(/\b\w/g, (l) => l.toUpperCase())}{" "}
-                  for{" "}
-                  {property.usage_type === "rent"
-                    ? "Rent"
-                    : property.usage_type === "lease"
-                      ? "Lease"
-                      : "Sale"}{" "}
-                  in{" "}
-                  {property.address?.locality || property.address?.city}
-                </h3>
-              </Link>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-lg font-semibold text-gray-900">
-                  {property.price_text ||
-                    formatPriceDisplay(property.price, property.price_max)}
-                </span>
-                {property.price_per_sqft && (
-                  <span className="text-xs text-gray-500">
-                    ₹{property.price_per_sqft.toLocaleString()}/
-                    {PRICE_UNIT_LABELS[property.price_unit] || "Sq. Ft."}
-                  </span>
-                )}
+            {photos.length > 1 && (
+              <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
+                {photos.map((p, i) => (
+                  <button
+                    key={`${p.url}-${i}`}
+                    type="button"
+                    onClick={() => setPhoto(i)}
+                    aria-label={`Show photo ${i + 1}`}
+                    className={cn(
+                      "relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-xl ring-2 transition",
+                      i === photo ? "ring-ink" : "ring-transparent opacity-70 hover:opacity-100",
+                    )}
+                  >
+                    <img src={optimizeImage(p.url, 200)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  </button>
+                ))}
               </div>
-              {property.project_name && (
-                <p className="text-sm text-primary mt-1">
-                  {property.project_name}
+            )}
+          </div>
+
+          <div className="flex flex-col gap-5 p-6 sm:p-7">
+            <div className="pr-10">
+              <DialogTitle className="font-display text-2xl font-light leading-tight tracking-tight text-ink">
+                {propertyHeadline(property)}
+              </DialogTitle>
+              <DialogDescription className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-muted">
+                <MapPin className="h-4 w-4" />
+                {propertyLocation(property)}
+              </DialogDescription>
+            </div>
+
+            <div className="flex items-end justify-between gap-3 rounded-tile bg-sand p-4">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">Price</p>
+                <p className="mt-0.5 text-2xl font-bold tracking-tight text-ink tabular-nums">{displayPrice(property)}</p>
+              </div>
+              {property.price_per_sqft > 0 && (
+                <p className="text-xs text-ink-muted tabular-nums">
+                  ₹{Number(property.price_per_sqft).toLocaleString("en-IN")}/{PRICE_UNIT_LABELS[property.price_unit] || "sq.ft"}
                 </p>
               )}
-              {property.google_maps_link && (
-                <a
-                  href={property.google_maps_link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
-                >
-                  <MapPin className="h-3 w-3" />
-                  View on Map
-                </a>
-              )}
+            </div>
 
-              <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-gray-600">
-                <div className="flex items-center gap-1 md:border-r md:border-gray-200 md:pr-6">
-                  <Maximize className="h-4 w-4" />
-                  <div>
-                    <div className="text-xs text-gray-400">SUPER AREA</div>
-                    <div className="font-medium">
-                      {property.covered_area || property.square_feet} sqft
-                    </div>
+            {facts.length > 0 && (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                {facts.map(([k, v]) => (
+                  <div key={k} className="border-b border-line pb-2">
+                    <dt className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">{k}</dt>
+                    <dd className="mt-0.5 font-medium text-ink tabular-nums">{v}</dd>
                   </div>
-                </div>
-                <div className="flex items-center gap-1 md:border-r md:border-gray-200 md:pr-6">
-                  <Calendar className="h-4 w-4" />
-                  <div>
-                    <div className="text-xs text-gray-400">STATUS</div>
-                    <div className="font-medium">
-                      {property.possession_status === "ready_to_move"
-                        ? "Ready to Move"
-                        : property.possession_status === "under_construction"
-                          ? "Under Construction"
-                          : "Available"}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Layers className="h-4 w-4" />
-                  <div>
-                    <div className="text-xs text-gray-400">FLOOR</div>
-                    <div className="font-medium">
-                      {property.floor_number || "N/A"}
-                    </div>
-                  </div>
-                </div>
+                ))}
+              </dl>
+            )}
+
+            {amenities.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {amenities.map((a) => (
+                  <span key={a} className="rounded-full bg-mist px-2.5 py-1 text-xs text-ink-soft">
+                    {a}
+                  </span>
+                ))}
               </div>
+            )}
 
-              <p className="text-sm text-gray-500 mt-2 line-clamp-1">
-                {property.facing &&
-                  `${property.facing.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())} Facing, `}
-                {property.furnishing &&
-                  `${property.furnishing.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())}, `}
-                {property.nums_bedrooms} Bedrooms, {property.nums_bathrooms}{" "}
-                Bathrooms
+            {property.rera_number && (
+              <p className="flex items-center gap-1.5 text-xs text-emerald-800">
+                <BadgeCheck className="h-4 w-4" />
+                {/^rera/i.test(property.rera_number) ? property.rera_number : `RERA ${property.rera_number}`}
               </p>
+            )}
 
-              {/* Key Amenities */}
-              {property.amenities && (
-                <div className="flex flex-wrap items-center gap-2 mt-3">
-                  {property.amenities.reserved_parking && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-50 text-green-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Parking
-                    </span>
-                  )}
-                  {property.amenities.lift && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Lift
-                    </span>
-                  )}
-                  {property.amenities.power_backup && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-50 text-yellow-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Power Backup
-                    </span>
-                  )}
-                  {property.amenities.security && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-50 text-purple-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Security
-                    </span>
-                  )}
-                  {property.amenities.gymnasium && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-50 text-orange-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Gym
-                    </span>
-                  )}
-                  {property.amenities.swimming_pool && (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 text-xs rounded-full">
-                      <Check className="h-3 w-3" /> Pool
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="text-left md:text-right md:ml-4">
-              <div className="flex items-center gap-2 mb-2">
-                <button
-                  onClick={(event) => onLikeToggle(event, property._id)}
-                  className={`p-2 rounded-full transition-colors ${
-                    isLiked
-                      ? "bg-terracotta-50 text-primary"
-                      : "hover:bg-gray-100 text-gray-400"
-                  }`}
-                  aria-label={
-                    isLiked ? "Remove from favorites" : "Add to favorites"
-                  }
-                >
-                  <Heart
-                    className={`h-5 w-5 ${isLiked ? "fill-current" : ""}`}
-                  />
-                </button>
-                <button
-                  onClick={handleShare}
-                  className="p-2 rounded-full hover:bg-green-50 hover:text-green-600 transition-colors"
-                  title="Share on WhatsApp"
-                >
-                  <Share2 className="h-5 w-5 text-gray-400 hover:text-green-600" />
-                </button>
-              </div>
-              {property.builder?._id ? (
-                <Link
-                  href={`/builders/${property.builder._id}`}
-                  className="flex items-center gap-2 md:justify-end group"
-                >
-                  <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    {property.builder.logo?.url ? (
-                      <img
-                        src={optimizeImage(property.builder.logo.url, 200)}
-                        loading="lazy" decoding="async"
-                        alt={property.builder.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Building2 className="h-5 w-5 text-primary" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium group-hover:text-primary">
-                      {property.builder.name}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {property.posted_by_type?.replace(/\b\w/g, (l) =>
-                        l.toUpperCase(),
-                      ) || "Owner"}
-                    </div>
-                  </div>
-                </Link>
-              ) : (
-                <div className="flex items-center gap-2 md:justify-end">
-                  <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Building2 className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium">
-                      {property.builder_name || "Property Owner"}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {property.posted_by_type?.replace(/\b\w/g, (l) =>
-                        l.toUpperCase(),
-                      ) || "Owner"}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col md:flex-row md:items-center md:justify-end gap-3 mt-4 pt-4 border-t border-gray-100">
-            <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-              {isAuthenticated ? (
-                <Button
-                  onClick={() =>
-                    onContactClick({
-                      name:
-                        property.contact_person_name ||
-                        property.uploaded_by?.username ||
-                        property.builder_name ||
-                        "Sales Person",
-                      phone:
-                        property.contact_phone || property.uploaded_by?.phone,
-                      whatsapp:
-                        property.contact_whatsapp ||
-                        property.contact_phone ||
-                        property.uploaded_by?.phone,
-                      city: property.uploaded_by?.city,
-                      propertyTitle: `${property.bhk_type || ""} ${property.property_type?.replace(/_/g, " ")} in ${property.address?.city}`,
-                      propertyId: property._id,
-                    })
-                  }
-                  className="bg-primary hover:bg-primary/90 text-white w-full sm:w-auto"
-                >
-                  <Phone className="h-4 w-4 mr-2" />
-                  Contact Sales Person
-                </Button>
-              ) : (
-                <Link
-                  href={`/login?redirect=/property/${property._id}`}
-                  className="w-full sm:w-auto"
-                >
-                  <Button className="bg-primary hover:bg-primary/90 text-white w-full sm:w-auto">
-                    Login to Contact
-                  </Button>
-                </Link>
-              )}
+            <div className="mt-auto grid gap-2 sm:grid-cols-[1fr_auto]">
+              <ContactButton property={property} isAuthenticated={isAuthenticated} onContactClick={onContactClick} />
+              <button
+                type="button"
+                onClick={(e) => onLike(e, property._id)}
+                className={cn(
+                  "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors",
+                  isLiked ? "border-terracotta-600 bg-terracotta-600 text-white" : "border-line text-ink hover:border-ink",
+                )}
+              >
+                {isLiked ? "Saved" : "Save"}
+              </button>
+              <Link
+                href={`/property/${property._id}`}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-terracotta-700 hover:underline sm:col-span-2"
+              >
+                View full details
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
             </div>
           </div>
         </div>
-      </div>
-    </motion.div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 export default function BrowseProperty() {
   const router = useRouter();
   const dispatch = useDispatch();
-  const { properties, loading, selectedCity, hasMore } = useSelector(
-    (state) => state.property,
-  );
+  const { properties, loading, selectedCity, hasMore } = useSelector((state) => state.property);
   const { isAuthenticated, user } = useSelector((state) => state.user);
   const [likedIds, setLikedIds] = useState(new Set());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
-  const [viewMode, setViewMode] = useState("list");
+  const [viewMode, setViewMode] = useState("grid");
   const [sortBy, setSortBy] = useState("relevance");
   const [activeTab, setActiveTab] = useState("properties");
   const [page, setPage] = useState(1);
   const [pageSize] = useState(12);
   const [mobileFilterMode, setMobileFilterMode] = useState("all");
+  const [quickViewProperty, setQuickViewProperty] = useState(null);
+  const [hasSearched, setHasSearched] = useState(false);
 
   // Filter states
   const [filters, setFilters] = useState({
@@ -660,25 +558,29 @@ export default function BrowseProperty() {
   const [citySearch, setCitySearch] = useState("");
   const [budgetTab, setBudgetTab] = useState("min");
   const [expandedFilters, setExpandedFilters] = useState({
+    budget: true,
+    propertyType: true,
+    bhk: true,
     coveredArea: true,
     possessionStatus: true,
     subPropertyType: true,
-    saleType: true,
-    postedSince: true,
+    saleType: false,
+    postedSince: false,
     postedBy: true,
-    ownership: true,
-    furnishing: true,
+    ownership: false,
+    furnishing: false,
     amenities: false,
-    photosVideos: true,
+    photosVideos: false,
     facing: false,
     floor: false,
     bathroom: false,
+    sortBy: true,
+    locality: true,
   });
   const [showAllAmenities, setShowAllAmenities] = useState(false);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [selectedPropertyContact, setSelectedPropertyContact] = useState(null);
   const dropdownRef = useRef(null);
-  const usageTypeAnchorRef = useRef(null);
   const cityAnchorRef = useRef(null);
   const propertyTypeAnchorRef = useRef(null);
   const budgetAnchorRef = useRef(null);
@@ -691,23 +593,12 @@ export default function BrowseProperty() {
   const isInitialUsageTypeMount = useRef(true);
   const selectedPropertyTypes = filters.propertyTypes;
   const hasSelectedPropertyTypes = selectedPropertyTypes.length > 0;
-  const hasLandTypes = selectedPropertyTypes.some((type) =>
-    LAND_PROPERTY_TYPES.has(type),
-  );
-  const hasBhkTypes = selectedPropertyTypes.some((type) =>
-    BHK_PROPERTY_TYPES.has(type),
-  );
+  const hasBhkTypes = selectedPropertyTypes.some((type) => BHK_PROPERTY_TYPES.has(type));
   const hasOnlyLandTypes =
-    hasSelectedPropertyTypes &&
-    selectedPropertyTypes.every((type) => LAND_PROPERTY_TYPES.has(type));
+    hasSelectedPropertyTypes && selectedPropertyTypes.every((type) => LAND_PROPERTY_TYPES.has(type));
   const hasOnlyBuiltTypes =
-    hasSelectedPropertyTypes &&
-    selectedPropertyTypes.every((type) => !LAND_PROPERTY_TYPES.has(type));
-  const areaLabel = hasOnlyLandTypes
-    ? "Plot Area (sqft)"
-    : hasOnlyBuiltTypes
-      ? "Covered Area (sqft)"
-      : "Area (sqft)";
+    hasSelectedPropertyTypes && selectedPropertyTypes.every((type) => !LAND_PROPERTY_TYPES.has(type));
+  const areaLabel = hasOnlyLandTypes ? "Plot area (sqft)" : hasOnlyBuiltTypes ? "Covered area (sqft)" : "Area (sqft)";
   const shouldShowBhkFilters = hasSelectedPropertyTypes && hasBhkTypes;
 
   useEffect(() => {
@@ -742,9 +633,7 @@ export default function BrowseProperty() {
       : [...(user.likes || []), propertyId];
     dispatch(userExist({ ...user, likes: nextLikes }));
 
-    fetch(`/api/user/like/${propertyId}/${user._id}`, {
-      method: "POST",
-    })
+    fetch(`/api/user/like/${propertyId}/${user._id}`, { method: "POST" })
       .then((res) => res.json())
       .then((data) => {
         if (!data?.success) {
@@ -775,10 +664,8 @@ export default function BrowseProperty() {
   // Initialize filters from URL on first load
   useEffect(() => {
     const query = router.query;
-    // Skip if router is not ready (no query params parsed yet)
     if (!router.isReady) return;
 
-    // Create a query string to detect changes
     const currentQueryString = JSON.stringify(query);
     const queryChanged = currentQueryString !== prevQueryString.current;
     const isFirstLoad = prevQueryString.current === "";
@@ -802,9 +689,7 @@ export default function BrowseProperty() {
       maxPrice: query.maxPrice || "",
       minArea: query.minArea || "",
       maxArea: query.maxArea || "",
-      possessionStatus: query.possessionStatus
-        ? query.possessionStatus.split(",")
-        : [],
+      possessionStatus: query.possessionStatus ? query.possessionStatus.split(",") : [],
       postedBy: query.postedBy ? query.postedBy.split(",") : [],
       saleType: query.saleType ? query.saleType.split(",") : [],
       furnishing: query.furnishing ? query.furnishing.split(",") : [],
@@ -819,21 +704,24 @@ export default function BrowseProperty() {
       verifiedOnly: query.verifiedOnly === "true",
     };
 
-    setFilters((prev) => ({
-      ...prev,
-      ...newFilters,
-    }));
+    setFilters((prev) => ({ ...prev, ...newFilters }));
 
     // Sync redux selectedCity with URL city
     if (cityListFromQuery.length > 0 && cityListFromQuery[0] !== selectedCity) {
       dispatch(setSelectedCity(cityListFromQuery[0]));
+    }
+    // A city in the URL is an explicit choice: persist it, so the app-level
+    // restore of an older saved city can't override the link that was opened.
+    if (query.city && cityListFromQuery[0] && typeof window !== "undefined") {
+      localStorage.setItem("selectedCity", cityListFromQuery[0]);
+      localStorage.removeItem("cityIsAutoFallback");
     }
 
     // Mark that we need to trigger search after state updates
     if (isFirstLoad || queryChanged) {
       shouldSearchOnFilterChange.current = true;
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [router.isReady, router.query]);
 
   // Trigger search after filters are applied from URL or when filters change
@@ -842,39 +730,31 @@ export default function BrowseProperty() {
       shouldSearchOnFilterChange.current = false;
       handleSearch(1);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters]);
 
   // Listen for selectedCity changes from Redux (header dropdown)
   useEffect(() => {
     if (selectedCity && selectedCity !== prevSelectedCityRef.current) {
-      setFilters((prev) => ({
-        ...prev,
-        cities: [selectedCity],
-      }));
+      setFilters((prev) => ({ ...prev, cities: [selectedCity] }));
       prevSelectedCityRef.current = selectedCity;
     }
   }, [selectedCity]);
 
   // Trigger search when cities change (after initial load)
   useEffect(() => {
-    // Skip initial mount - handled by the URL filters effect
     if (isInitialMount.current) {
       isInitialMount.current = false;
       prevCitiesRef.current = filters.cities;
       return;
     }
-
-    // Prevent duplicate searches by comparing previous cities
     const citiesKey = filters.cities.join(",");
     const prevCitiesKey = prevCitiesRef.current.join(",");
-
-    // Only trigger search if cities actually changed
     if (citiesKey !== prevCitiesKey) {
       prevCitiesRef.current = filters.cities;
       handleSearch(1);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters.cities]);
 
   // Sort order should apply immediately, like changing the city does
@@ -884,7 +764,7 @@ export default function BrowseProperty() {
       return;
     }
     handleSearch(1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [sortBy]);
 
   // Buy/Rent is a primary top-bar toggle — apply immediately, like city
@@ -894,7 +774,7 @@ export default function BrowseProperty() {
       return;
     }
     handleSearch(1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters.usageType]);
 
   useEffect(() => {
@@ -905,57 +785,49 @@ export default function BrowseProperty() {
 
   useEffect(() => {
     const handleClickOutside = (event) => {
-      // Dropdown panels render into a body-level portal, so they're outside
-      // dropdownRef's DOM subtree even while "open" — clicks inside them must
-      // not be treated as outside clicks, or selecting an option would close
-      // the menu on mousedown before the option's own click can register.
+      // Dropdown panels render into a body-level portal, so clicks inside them
+      // must not count as outside clicks.
       const insidePortal = event.target.closest?.('[data-dropdown-portal="true"]');
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target) &&
-        !insidePortal
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target) && !insidePortal) {
         setOpenDropdown(null);
       }
     };
+    const handleKey = (e) => e.key === "Escape" && setOpenDropdown(null);
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, []);
 
+  // Portalled dropdowns are positioned once per scroll tick; lock page scroll while one is open.
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const shouldLock =
-      moreFiltersOpen || mobileFiltersOpen || openDropdown !== null;
-    document.body.style.overflow = shouldLock ? "hidden" : "";
+    document.body.style.overflow = openDropdown !== null ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [moreFiltersOpen, mobileFiltersOpen, openDropdown]);
+  }, [openDropdown]);
 
   useEffect(() => {
     if (!mobileFiltersOpen || mobileFilterMode === "all") return;
-    const target = document.getElementById(`mobile-filter-${mobileFilterMode}`);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    const t = setTimeout(() => {
+      const target = document.getElementById(`mobile-filter-${mobileFilterMode}`);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 250); // after the sheet's slide-in
+    return () => clearTimeout(t);
   }, [mobileFiltersOpen, mobileFilterMode]);
 
-  const normalizeCity = (value) =>
-    (value || "").toString().trim().toLowerCase();
+  const normalizeCity = (value) => (value || "").toString().trim().toLowerCase();
   const effectiveCities = filters.cities;
-  const displayCity =
-    effectiveCities.length > 1
-      ? "Multiple Cities"
-      : effectiveCities[0] || "India";
+  const displayCity = effectiveCities.length > 1 ? "Multiple Cities" : effectiveCities[0] || "India";
   const matchesCity = (property) => {
     if (effectiveCities.length === 0) return true;
     const propCity = normalizeCity(property?.address?.city);
     return effectiveCities.some((c) => normalizeCity(c) === propCity);
   };
-  const visibleProperties =
-    (effectiveCities.length > 0
-      ? properties?.filter(matchesCity)
-      : properties) || [];
+  const visibleProperties = (effectiveCities.length > 0 ? properties?.filter(matchesCity) : properties) || [];
   const visibleCount = visibleProperties.length;
 
   const handleSearch = async (nextPage = page) => {
@@ -988,9 +860,11 @@ export default function BrowseProperty() {
       limit: pageSize,
     };
     dispatch(searchProperties(searchFilters));
+    setHasSearched(true);
     setMobileFiltersOpen(false);
-    setMoreFiltersOpen(false);
+    setOpenDropdown(null);
     setPage(nextPage);
+    if (nextPage !== page && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleClearAll = () => {
@@ -1020,6 +894,14 @@ export default function BrowseProperty() {
     });
   };
 
+  // Reset and re-run the search once the cleared filters have committed
+  // (the [filters] effect picks this up). A setTimeout here would call the
+  // previous render's handleSearch with the old, un-cleared filters.
+  const resetAndSearch = () => {
+    shouldSearchOnFilterChange.current = true;
+    handleClearAll();
+  };
+
   const toggleArrayFilter = (filterName, value) => {
     setFilters((prev) => ({
       ...prev,
@@ -1029,22 +911,34 @@ export default function BrowseProperty() {
     }));
   };
 
-  const formatPrice = (price) => {
-    if (price >= 10000000) return `₹${(price / 10000000).toFixed(2)} Cr`;
-    if (price >= 100000) return `₹${(price / 100000).toFixed(2)} Lac`;
-    return `₹${price.toLocaleString("en-IN")}`;
+  const addCity = (value) => {
+    const v = (value || "").trim();
+    if (v && !filters.cities.includes(v)) {
+      setFilters((prev) => ({ ...prev, cities: [...prev.cities, v] }));
+    }
   };
 
   const getSearchPropertyTypeLabel = () => {
-    if (filters.propertyTypes.length === 0) return "Property Type";
-    const labelMap = SEARCH_PROPERTY_TYPES.reduce((acc, option) => {
-      acc[option.value] = option.label;
-      return acc;
-    }, {});
-    const firstLabel =
-      labelMap[filters.propertyTypes[0]] || filters.propertyTypes[0];
+    if (filters.propertyTypes.length === 0) return "Property type";
+    const labelMap = [...SEARCH_PROPERTY_TYPES, ...Object.values(FILTER_OPTIONS.propertyTypes).flat()].reduce(
+      (acc, option) => {
+        acc[option.value] = option.label;
+        return acc;
+      },
+      {},
+    );
+    const firstLabel = labelMap[filters.propertyTypes[0]] || formatLabel(filters.propertyTypes[0]);
     if (filters.propertyTypes.length === 1) return firstLabel;
     return `${firstLabel} +${filters.propertyTypes.length - 1}`;
+  };
+
+  const getBudgetLabel = () => {
+    const minL = FILTER_OPTIONS.budgetOptions.min.find((o) => o.value === filters.minPrice)?.label;
+    const maxL = FILTER_OPTIONS.budgetOptions.max.find((o) => o.value === filters.maxPrice)?.label;
+    if (filters.minPrice && filters.maxPrice) return `${minL} – ${maxL}`;
+    if (filters.minPrice) return `${minL}+`;
+    if (filters.maxPrice) return `Up to ${maxL}`;
+    return "Budget";
   };
 
   const getActiveFiltersCount = () => {
@@ -1068,1982 +962,1066 @@ export default function BrowseProperty() {
     if (filters.verifiedOnly) count++;
     return count;
   };
+  const activeFilters = getActiveFiltersCount();
 
-  // Toggle Chip Component
-  const ToggleChip = ({ label, selected, onClick }) => (
-    <button
-      onClick={onClick}
-      className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${
-        selected
-          ? "bg-terracotta-50 border-primary text-primary"
-          : "bg-white border-gray-200 text-gray-700 hover:border-gray-300"
-      }`}
-    >
-      {!selected && <span className="text-gray-400 mr-1">+</span>}
-      {selected && <Check className="inline h-3 w-3 mr-1" />}
-      {label}
-    </button>
-  );
+  const openContact = (contact) => {
+    setSelectedPropertyContact(contact);
+    setQuickViewProperty(null);
+    setContactModalOpen(true);
+  };
 
-  // Collapsible Filter Section - No animation to prevent re-rendering issues
-  const FilterSection = ({ title, name, children, hasActiveFilters }) => (
-    <div className="border-b border-gray-100 py-3">
+  // ---- Filter panel (shared by the desktop sidebar and the mobile sheet) ----
+  // Rendered via function calls, not <Section/> components, so nothing remounts on re-render.
+  const renderSection = ({ title, name, active, id, children }) => (
+    <div key={name} id={id} className="scroll-mt-4 border-b border-line py-4 last:border-b-0">
       <button
         type="button"
-        onClick={() =>
-          setExpandedFilters((prev) => ({ ...prev, [name]: !prev[name] }))
-        }
-        className="w-full flex items-center justify-between text-left"
+        onClick={() => setExpandedFilters((prev) => ({ ...prev, [name]: !prev[name] }))}
+        className="flex w-full items-center justify-between text-left"
+        aria-expanded={!!expandedFilters[name]}
       >
-        <span className="font-medium text-gray-800 flex items-center">
+        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
           {title}
-          {hasActiveFilters && (
-            <span className="ml-2 w-2 h-2 bg-primary rounded-full" />
-          )}
+          {active && <span className="h-1.5 w-1.5 rounded-full bg-terracotta-600" aria-label="active" />}
         </span>
-        {expandedFilters[name] ? (
-          <ChevronUp className="h-4 w-4 text-gray-400" />
-        ) : (
-          <ChevronDown className="h-4 w-4 text-gray-400" />
-        )}
+        <ChevronDown
+          className={cn("h-4 w-4 text-ink-muted transition-transform", expandedFilters[name] && "rotate-180")}
+        />
       </button>
       {expandedFilters[name] && <div className="pt-3">{children}</div>}
     </div>
   );
 
+  const chips = (options, key) => (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((option) => {
+        const value = typeof option === "string" ? option : option.value;
+        const label = typeof option === "string" ? option : option.label;
+        return (
+          <ToggleChip
+            key={value}
+            label={label}
+            selected={filters[key].includes(value)}
+            onClick={() => toggleArrayFilter(key, value)}
+          />
+        );
+      })}
+    </div>
+  );
+
+  const renderFilterPanel = ({ mobile = false } = {}) => {
+    const pid = (name) => (mobile ? `mobile-filter-${name}` : undefined);
+    return (
+      <>
+        {mobile &&
+          renderSection({
+            title: "Sort by",
+            name: "sortBy",
+            id: pid("sort"),
+            active: sortBy !== "relevance",
+            children: (
+              <div className="flex flex-wrap gap-1.5">
+                {SORT_OPTIONS.map((o) => (
+                  <ToggleChip key={o.value} label={o.label} selected={sortBy === o.value} onClick={() => setSortBy(o.value)} />
+                ))}
+              </div>
+            ),
+          })}
+
+        {mobile &&
+          renderSection({
+            title: "Listing type",
+            name: "projects",
+            id: pid("projects"),
+            active: activeTab === "projects",
+            children: (
+              <div className="flex flex-wrap gap-1.5">
+                <ToggleChip label="All properties" selected={activeTab === "properties"} onClick={() => setActiveTab("properties")} />
+                <ToggleChip label="New projects" selected={activeTab === "projects"} onClick={() => setActiveTab("projects")} />
+              </div>
+            ),
+          })}
+
+        {mobile &&
+          renderSection({
+            title: "Cities & localities",
+            name: "locality",
+            id: pid("locality"),
+            active: filters.cities.length > 0,
+            children: (
+              <>
+                {filters.cities.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {filters.cities.map((city) => (
+                      <span key={city} className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[13px] text-white">
+                        {city}
+                        <button
+                          type="button"
+                          onClick={() => setFilters((prev) => ({ ...prev, cities: prev.cities.filter((c) => c !== city) }))}
+                          aria-label={`Remove ${city}`}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Add a city"
+                    value={cityInput}
+                    onChange={(e) => setCityInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCity(cityInput);
+                        setCityInput("");
+                      }
+                    }}
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-line px-3 text-sm focus:border-ink focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addCity(cityInput);
+                      setCityInput("");
+                    }}
+                    className="h-10 rounded-xl bg-mist px-4 text-sm font-medium text-ink"
+                  >
+                    Add
+                  </button>
+                </div>
+              </>
+            ),
+          })}
+
+        {renderSection({
+          title: "Budget",
+          name: "budget",
+          id: pid("budget"),
+          active: !!(filters.minPrice || filters.maxPrice),
+          children: (
+            <div className="flex items-center gap-2">
+              <SelectField
+                label="Minimum price"
+                value={filters.minPrice}
+                onChange={(e) => setFilters((prev) => ({ ...prev, minPrice: e.target.value }))}
+                options={FILTER_OPTIONS.budgetOptions.min}
+              />
+              <span className="text-xs text-ink-muted">to</span>
+              <SelectField
+                label="Maximum price"
+                value={filters.maxPrice}
+                onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
+                options={FILTER_OPTIONS.budgetOptions.max}
+              />
+            </div>
+          ),
+        })}
+
+        {renderSection({
+          title: "Property type",
+          name: "subPropertyType",
+          active: filters.propertyTypes.length > 0,
+          children: (
+            <>
+              <div className="mb-3 grid grid-cols-3 rounded-full bg-mist p-1">
+                {FILTER_OPTIONS.propertyCategories.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, propertyCategory: c.value, propertyTypes: [] }))}
+                    className={cn(
+                      "rounded-full py-1.5 text-xs font-semibold transition-colors",
+                      filters.propertyCategory === c.value ? "bg-white text-ink shadow-sm" : "text-ink-muted",
+                    )}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {chips(
+                FILTER_OPTIONS.propertyTypes[filters.propertyCategory || "residential"] || FILTER_OPTIONS.propertyTypes.residential,
+                "propertyTypes",
+              )}
+            </>
+          ),
+        })}
+
+        {shouldShowBhkFilters &&
+          renderSection({
+            title: "BHK",
+            name: "bhk",
+            id: pid("bhk"),
+            active: filters.bhkTypes.length > 0,
+            children: chips(FILTER_OPTIONS.bhkOptions, "bhkTypes"),
+          })}
+
+        {renderSection({
+          title: areaLabel,
+          name: "coveredArea",
+          active: !!(filters.minArea || filters.maxArea),
+          children: (
+            <div className="flex items-center gap-2">
+              <SelectField
+                label="Minimum area"
+                value={filters.minArea}
+                onChange={(e) => setFilters((prev) => ({ ...prev, minArea: e.target.value }))}
+                options={FILTER_OPTIONS.areaOptions.min}
+              />
+              <span className="text-xs text-ink-muted">to</span>
+              <SelectField
+                label="Maximum area"
+                value={filters.maxArea}
+                onChange={(e) => setFilters((prev) => ({ ...prev, maxArea: e.target.value }))}
+                options={FILTER_OPTIONS.areaOptions.max}
+              />
+            </div>
+          ),
+        })}
+
+        {renderSection({
+          title: "Possession status",
+          name: "possessionStatus",
+          active: filters.possessionStatus.length > 0,
+          children: chips(FILTER_OPTIONS.possessionStatus, "possessionStatus"),
+        })}
+
+        {renderSection({
+          title: "Posted by",
+          name: "postedBy",
+          active: filters.postedBy.length > 0,
+          children: chips(FILTER_OPTIONS.postedBy, "postedBy"),
+        })}
+
+        {renderSection({
+          title: "Sale type",
+          name: "saleType",
+          active: filters.saleType.length > 0,
+          children: chips(FILTER_OPTIONS.saleType, "saleType"),
+        })}
+
+        {renderSection({
+          title: "Posted since",
+          name: "postedSince",
+          active: !!filters.postedSince,
+          children: (
+            <div className="flex flex-wrap gap-1.5">
+              {FILTER_OPTIONS.postedSince.map((option) => (
+                <ToggleChip
+                  key={option.value || "all"}
+                  label={option.label}
+                  selected={filters.postedSince === option.value}
+                  onClick={() => setFilters((prev) => ({ ...prev, postedSince: option.value }))}
+                />
+              ))}
+            </div>
+          ),
+        })}
+
+        {renderSection({
+          title: "Furnishing",
+          name: "furnishing",
+          active: filters.furnishing.length > 0,
+          children: chips(FILTER_OPTIONS.furnishing, "furnishing"),
+        })}
+
+        {renderSection({
+          title: "Ownership",
+          name: "ownership",
+          active: filters.ownership.length > 0,
+          children: chips(FILTER_OPTIONS.ownership, "ownership"),
+        })}
+
+        {renderSection({
+          title: "Amenities",
+          name: "amenities",
+          active: filters.amenities.length > 0,
+          children: (
+            <>
+              {chips(showAllAmenities ? FILTER_OPTIONS.amenities : FILTER_OPTIONS.amenities.slice(0, 6), "amenities")}
+              {FILTER_OPTIONS.amenities.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllAmenities(!showAllAmenities)}
+                  className="mt-2 text-sm font-semibold text-terracotta-700"
+                >
+                  {showAllAmenities ? "Show less" : `+ ${FILTER_OPTIONS.amenities.length - 6} more`}
+                </button>
+              )}
+            </>
+          ),
+        })}
+
+        {renderSection({
+          title: "Photos & videos",
+          name: "photosVideos",
+          active: filters.hasPhotos || filters.hasVideos,
+          children: (
+            <div className="flex flex-wrap gap-1.5">
+              <ToggleChip
+                label="With photos"
+                selected={filters.hasPhotos}
+                onClick={() => setFilters((prev) => ({ ...prev, hasPhotos: !prev.hasPhotos }))}
+              />
+              <ToggleChip
+                label="With videos"
+                selected={filters.hasVideos}
+                onClick={() => setFilters((prev) => ({ ...prev, hasVideos: !prev.hasVideos }))}
+              />
+            </div>
+          ),
+        })}
+
+        {renderSection({
+          title: "Facing",
+          name: "facing",
+          active: filters.facing.length > 0,
+          children: chips(FILTER_OPTIONS.facing, "facing"),
+        })}
+
+        {renderSection({
+          title: "Floor",
+          name: "floor",
+          active: filters.floor.length > 0,
+          children: chips(FILTER_OPTIONS.floor, "floor"),
+        })}
+
+        {renderSection({
+          title: "Bathrooms",
+          name: "bathroom",
+          active: filters.bathrooms.length > 0,
+          children: chips(FILTER_OPTIONS.bathrooms, "bathrooms"),
+        })}
+
+        <div className="flex items-center justify-between py-4">
+          <span className="text-sm font-semibold text-ink">Verified properties only</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={filters.verifiedOnly}
+            onClick={() => setFilters((prev) => ({ ...prev, verifiedOnly: !prev.verifiedOnly }))}
+            className={cn(
+              "relative h-6 w-11 rounded-full transition-colors",
+              filters.verifiedOnly ? "bg-terracotta-600" : "bg-line",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+                filters.verifiedOnly && "translate-x-5",
+              )}
+            />
+          </button>
+        </div>
+      </>
+    );
+  };
+
+  const countLabel = `${visibleCount}${hasMore ? "+" : ""} ${visibleCount === 1 && !hasMore ? "Property" : "Properties"}`;
+  const usageWord = usageLabel(filters.usageType);
+  const contactWaUrl = (c) =>
+    `https://wa.me/${(c.whatsapp || c.phone)?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+      `Hi, I'm interested in your property: ${c.propertyTitle}. Please share more details.`,
+    )}`;
+
   return (
     <Layout>
       <SeoHead
-        title={`Properties for Sale in ${displayCity}`}
-        description={`Find ${visibleCount}+ properties for sale in ${displayCity}.`}
+        title={`Properties for ${usageWord} in ${displayCity}`}
+        description={`Find ${visibleCount}+ properties for ${usageWord.toLowerCase()} in ${displayCity}.`}
       />
 
-      {/* Top Search Bar */}
-      <div className="bg-primary sticky top-0 z-[80] overflow-visible hidden md:block relative">
-        <div className="container mx-auto px-4 py-3">
-          <div
-            className="flex flex-col md:flex-row md:items-center gap-2 bg-white rounded-2xl md:rounded-full px-4 py-2 shadow-lg overflow-visible"
-            ref={dropdownRef}
-          >
-            <div className="relative w-full md:w-auto" ref={usageTypeAnchorRef}>
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenDropdown(openDropdown === "usageType" ? null : "usageType")
-                }
-                className="flex items-center justify-between md:justify-start gap-2 text-sm font-medium text-gray-700 hover:text-primary px-3 py-2 rounded-xl md:rounded-full w-full md:w-auto"
-              >
-                {filters.usageType === "rent"
-                  ? "Rent"
-                  : filters.usageType === "lease"
-                    ? "Lease"
-                    : "Buy"}{" "}
-                <ChevronDown className="h-4 w-4" />
-              </button>
-              <DropdownPortal
-                anchorRef={usageTypeAnchorRef}
-                isOpen={openDropdown === "usageType"}
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="w-40 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden"
-                >
-                  {[
-                    { label: "Buy", value: "sale" },
-                    { label: "Rent", value: "rent" },
-                    { label: "Lease", value: "lease" },
-                  ].map((option) => (
-                    <button
-                      type="button"
-                      key={option.value}
-                      onClick={() => {
-                        setFilters((prev) => ({
-                          ...prev,
-                          usageType: option.value,
-                        }));
-                        setOpenDropdown(null);
-                      }}
-                      className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-50 ${
-                        filters.usageType === option.value
-                          ? "text-primary font-semibold"
-                          : ""
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </motion.div>
-              </DropdownPortal>
-            </div>
-
-            <div className="relative w-full md:w-auto" ref={cityAnchorRef}>
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  setOpenDropdown(openDropdown === "cities" ? null : "cities")
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setOpenDropdown(
-                      openDropdown === "cities" ? null : "cities",
-                    );
-                  }
-                }}
-                className="flex items-center gap-2 bg-gray-100 rounded-xl md:rounded-full px-3 py-2 w-full md:w-auto flex-wrap cursor-pointer"
-              >
-                {filters.cities.length === 0 ? (
-                  <span className="text-sm font-medium">Select City</span>
-                ) : (
-                  filters.cities.map((city) => (
-                    <span
-                      key={city}
-                      className="flex items-center gap-1 bg-white border border-gray-200 rounded-full px-2 py-1 text-xs"
-                    >
-                      {city}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFilters((prev) => ({
-                            ...prev,
-                            cities: prev.cities.filter((c) => c !== city),
-                          }));
-                        }}
-                        className="hover:bg-gray-100 rounded-full p-0.5"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))
-                )}
-                <ChevronDown className="h-4 w-4 text-gray-500" />
-              </div>
-
-              <DropdownPortal
-                anchorRef={cityAnchorRef}
-                isOpen={openDropdown === "cities"}
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="w-64 bg-white border border-gray-200 rounded-xl shadow-lg max-h-64 overflow-y-auto"
-                >
-                  <div className="p-3 border-b border-gray-100">
-                    <input
-                      type="text"
-                      value={citySearch}
-                      onChange={(e) => setCitySearch(e.target.value)}
-                      placeholder="Search city"
-                      className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none"
-                    />
-                  </div>
-                  {INDIA_CITIES.filter((city) =>
-                    city.name
-                      .toLowerCase()
-                      .includes(citySearch.toLowerCase()),
-                  )
-                    .slice(0, 100)
-                    .map((city) => (
-                      <button
-                        type="button"
-                        key={city.name}
-                        onClick={() => {
-                          setFilters((prev) => ({
-                            ...prev,
-                            cities: prev.cities.includes(city.name)
-                              ? prev.cities
-                              : [...prev.cities, city.name],
-                          }));
-                          setCitySearch("");
-                          setOpenDropdown(null);
-                        }}
-                        className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50"
-                      >
-                        {city.name}, {city.state}
-                      </button>
-                    ))}
-                  {INDIA_CITIES.filter((city) =>
-                    city.name
-                      .toLowerCase()
-                      .includes(citySearch.toLowerCase()),
-                  ).length === 0 && (
-                    <div className="px-4 py-3 text-sm text-gray-500">
-                      No cities found
-                    </div>
-                  )}
-                </motion.div>
-              </DropdownPortal>
-            </div>
-
-            <div className="w-full md:w-auto">
-              <select
-                value={filters.propertyCategory}
-                onChange={(e) =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    propertyCategory: e.target.value,
-                    propertyTypes: [],
-                  }))
-                }
-                className="w-full md:w-auto text-sm border border-gray-200 rounded-xl md:rounded-lg px-3 py-2 focus:outline-none"
-              >
-                {FILTER_OPTIONS.propertyCategories.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="relative w-full md:w-auto" ref={propertyTypeAnchorRef}>
-              <button
-                onClick={() =>
-                  setOpenDropdown(
-                    openDropdown === "propertyType" ? null : "propertyType",
-                  )
-                }
-                className="flex items-center justify-between md:justify-start gap-2 text-sm font-medium text-gray-700 hover:text-primary px-3 py-2 border border-gray-200 rounded-xl md:rounded-lg w-full md:w-auto"
-              >
-                {getSearchPropertyTypeLabel()} <ChevronDown className="h-4 w-4" />
-              </button>
-              <DropdownPortal
-                anchorRef={propertyTypeAnchorRef}
-                isOpen={openDropdown === "propertyType"}
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-white rounded-lg shadow-xl border border-gray-200 p-4"
-                  style={{ minWidth: "240px" }}
-                >
-                  <div className="grid grid-cols-1 gap-2">
-                    {SEARCH_PROPERTY_TYPES.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() =>
-                          toggleArrayFilter("propertyTypes", option.value)
-                        }
-                        className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm hover:bg-gray-50 ${filters.propertyTypes.includes(option.value) ? "bg-terracotta-50 text-primary" : "text-gray-700"}`}
-                      >
-                        <span>{option.label}</span>
-                        {filters.propertyTypes.includes(option.value) && (
-                          <Check className="h-4 w-4" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              </DropdownPortal>
-            </div>
-
-            <input
-              type="text"
-              placeholder="Add More Cities..."
-              value={cityInput}
-              onChange={(e) => setCityInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  const value = cityInput.trim();
-                  if (value && !filters.cities.includes(value)) {
-                    setFilters((prev) => ({
-                      ...prev,
-                      cities: [...prev.cities, value],
-                    }));
-                  }
-                  setCityInput("");
-                }
-              }}
-              onBlur={() => {
-                const value = cityInput.trim();
-                if (value && !filters.cities.includes(value)) {
-                  setFilters((prev) => ({
-                    ...prev,
-                    cities: [...prev.cities, value],
-                  }));
-                }
-                setCityInput("");
-              }}
-              className="w-full md:flex-1 text-sm border border-gray-200 md:border-none rounded-xl md:rounded-none px-3 py-2 focus:outline-none"
-            />
-
-            <div className="hidden md:block border-l border-gray-200 h-8" />
-
-            <div className="relative w-full md:w-auto" ref={budgetAnchorRef}>
-              <button
-                onClick={() =>
-                  setOpenDropdown(openDropdown === "budget" ? null : "budget")
-                }
-                className="flex items-center justify-between md:justify-start gap-2 text-sm font-medium text-gray-700 hover:text-primary px-3 py-2 border border-gray-200 rounded-xl md:rounded-lg w-full md:w-auto"
-              >
-                Budget <ChevronDown className="h-4 w-4" />
-              </button>
-              <DropdownPortal
-                anchorRef={budgetAnchorRef}
-                isOpen={openDropdown === "budget"}
-                align="right"
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-white rounded-lg shadow-xl border border-gray-200 p-4"
-                  style={{ minWidth: "300px" }}
-                >
-                  <div className="flex border-b border-gray-200 mb-3">
-                    <button
-                      onClick={() => setBudgetTab("min")}
-                      className={`flex-1 pb-2 text-sm font-medium ${budgetTab === "min" ? "text-primary border-b-2 border-primary" : "text-gray-500"}`}
-                    >
-                      Min Price
-                    </button>
-                    <button
-                      onClick={() => setBudgetTab("max")}
-                      className={`flex-1 pb-2 text-sm font-medium ${budgetTab === "max" ? "text-primary border-b-2 border-primary" : "text-gray-500"}`}
-                    >
-                      Max Price
-                    </button>
-                  </div>
-                  <div>
-                    {(budgetTab === "min"
-                      ? FILTER_OPTIONS.budgetOptions.min
-                      : FILTER_OPTIONS.budgetOptions.max
-                    ).map((option) => (
-                      <button
-                        key={option.value}
-                        onClick={() => {
-                          if (budgetTab === "min")
-                            setFilters((prev) => ({
-                              ...prev,
-                              minPrice: option.value,
-                            }));
-                          else
-                            setFilters((prev) => ({
-                              ...prev,
-                              maxPrice: option.value,
-                            }));
-                        }}
-                        className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded ${
-                          (budgetTab === "min"
-                            ? filters.minPrice
-                            : filters.maxPrice) === option.value
-                            ? "bg-terracotta-50 text-primary"
-                            : ""
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              </DropdownPortal>
-            </div>
-
-            {filters.propertyTypes.length > 0 && (
-              <div className="flex items-center gap-1 bg-gray-100 rounded-full px-3 py-1.5 text-sm">
-                {filters.propertyTypes[0].replace(/_/g, " ")}
-                {filters.propertyTypes.length > 1 && (
-                  <span className="text-gray-500">
-                    +{filters.propertyTypes.length - 1}
-                  </span>
-                )}
-                <button
-                  onClick={() =>
-                    setFilters((prev) => ({ ...prev, propertyTypes: [] }))
-                  }
-                  className="ml-1 hover:bg-gray-200 rounded-full p-0.5"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            )}
-
-            {filters.bhkTypes.length > 0 && (
-              <div className="flex items-center gap-1 bg-gray-100 rounded-full px-3 py-1.5 text-sm">
-                {filters.bhkTypes.join(", ")}
-                <button
-                  onClick={() =>
-                    setFilters((prev) => ({ ...prev, bhkTypes: [] }))
-                  }
-                  className="ml-1 hover:bg-gray-200 rounded-full p-0.5"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            )}
-
-            <button
-              onClick={() => setMoreFiltersOpen(true)}
-              className="flex items-center gap-2 text-sm font-medium text-primary px-3 py-2 border border-primary rounded-lg hover:bg-terracotta-50"
-            >
-              {getActiveFiltersCount() > 0 && (
-                <span className="bg-primary text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                  {getActiveFiltersCount()}
-                </span>
-              )}
-              More Filters <ChevronDown className="h-4 w-4" />
-            </button>
-
-            {/* Reset Button - only show if filters are active */}
-            {getActiveFiltersCount() > 0 && (
-              <button
-                onClick={() => {
-                  handleClearAll();
-                  setTimeout(() => handleSearch(1), 100);
-                }}
-                className="text-sm font-bold text-primary hover:text-primary/80 px-2"
-              >
-                Reset
-              </button>
-            )}
-
-            {/* Search Button */}
-            <Button
-              onClick={() => handleSearch(1)}
-              className="bg-primary hover:bg-primary/90 rounded-full px-6"
-            >
-              <Search className="h-4 w-4 mr-2" />
-              Search
-            </Button>
-          </div>
-
-        </div>
-      </div>
-
-      {/* Mobile Header */}
-      <div className="bg-primary text-white md:hidden sticky top-0 z-30">
-        <div className="container mx-auto px-4 py-3">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-semibold">
-              Properties in {displayCity}
-            </div>
-            <button
-              onClick={() => setMobileFiltersOpen(true)}
-              className="text-xs px-3 py-1.5 bg-white/10 rounded-full"
-            >
-              Filters
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Breadcrumb */}
-      <div className="bg-gray-50 border-b border-gray-200">
-        <div className="container mx-auto px-4 py-2">
-          <div className="text-sm text-gray-500">
-            <Link href="/" className="hover:text-primary">
+      {/* Editorial header */}
+      <section className="pb-8 pt-8 sm:pt-12">
+        <div className="container">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-ink-muted">
+            <Link href="/" className="hover:text-ink">
               Home
             </Link>
-            <span className="mx-2">›</span>
-            <span>Properties for Sale in {displayCity}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Horizontal Filters */}
-      <div className="bg-gray-50 md:hidden border-b border-gray-200">
-        <div className="container mx-auto px-4 py-2">
-          <div className="flex items-center gap-3 overflow-x-auto">
-            <button
-              onClick={() => shouldShowBhkFilters && openMobileFilter("bhk")}
-              className={`px-4 py-2 text-sm whitespace-nowrap border border-gray-200 rounded-full bg-white ${shouldShowBhkFilters ? "hover:bg-gray-100" : "opacity-50 cursor-not-allowed"}`}
+            <span aria-hidden>/</span>
+            <span>Properties</span>
+            <span aria-hidden>/</span>
+            <span className="text-ink">{displayCity}</span>
+          </nav>
+          <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="font-display text-[clamp(2.2rem,5.2vw,4.25rem)] font-light leading-[0.98] tracking-display text-ink"
             >
-              BHK
-            </button>
-            <button
-              onClick={() => openMobileFilter("budget")}
-              className="px-4 py-2 text-sm whitespace-nowrap border border-gray-200 rounded-full bg-white hover:bg-gray-100"
-            >
-              Budget
-            </button>
-            <button
-              onClick={() => openMobileFilter("locality")}
-              className="px-4 py-2 text-sm whitespace-nowrap border border-gray-200 rounded-full bg-white hover:bg-gray-100"
-            >
-              Locality
-            </button>
-            <button
-              onClick={() => openMobileFilter("sort")}
-              className="px-4 py-2 text-sm whitespace-nowrap border border-gray-200 rounded-full bg-white hover:bg-gray-100"
-            >
-              Sort/Filter
-            </button>
-            <button
-              onClick={() => openMobileFilter("projects")}
-              className="px-4 py-2 text-sm whitespace-nowrap border border-gray-200 rounded-full bg-white hover:bg-gray-100"
-            >
-              New Projects
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="bg-gray-50 min-h-screen">
-        <div className="container mx-auto px-4 py-4 pb-24 md:pb-4">
-          <div className="flex gap-6">
-            {/* Left Sidebar */}
-            <div className="hidden lg:block w-72 flex-shrink-0">
-              <div className="bg-white rounded-lg border border-gray-200 sticky top-24">
-                <div className="flex border-b border-gray-200">
-                  <button
-                    onClick={() => setActiveTab("properties")}
-                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "properties" ? "text-primary border-b-2 border-primary bg-terracotta-50" : "text-gray-600"}`}
-                  >
-                    Properties ({visibleCount})
-                  </button>
-                  <button
-                    onClick={() => setActiveTab("projects")}
-                    className={`flex-1 py-3 text-sm font-medium ${activeTab === "projects" ? "text-primary border-b-2 border-primary bg-terracotta-50" : "text-gray-600"}`}
-                  >
-                    New Projects
-                  </button>
-                </div>
-
-                {/* Apply/Reset Buttons */}
-                <div className="p-3 border-b border-gray-200 flex gap-2">
-                  <Button
-                    onClick={() => handleSearch(1)}
-                    className="flex-1 bg-primary hover:bg-primary/90"
-                    size="sm"
-                  >
-                    Apply Filters
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      handleClearAll();
-                      setTimeout(() => handleSearch(1), 100);
-                    }}
-                    variant="outline"
-                    className="font-bold text-primary border-primary hover:bg-terracotta-50"
-                    size="sm"
-                  >
-                    Reset
-                  </Button>
-                </div>
-
-                <div className="p-4 max-h-[calc(100vh-280px)] overflow-y-auto">
-                  <FilterSection
-                    title={areaLabel}
-                    name="coveredArea"
-                    hasActiveFilters={filters.minArea || filters.maxArea}
-                  >
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={filters.minArea}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            minArea: e.target.value,
-                          }))
-                        }
-                        className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                      >
-                        {FILTER_OPTIONS.areaOptions.min.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-gray-400">to</span>
-                      <select
-                        value={filters.maxArea}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            maxArea: e.target.value,
-                          }))
-                        }
-                        className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                      >
-                        {FILTER_OPTIONS.areaOptions.max.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Possession Status"
-                    name="possessionStatus"
-                    hasActiveFilters={filters.possessionStatus.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.possessionStatus.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.possessionStatus.includes(
-                            option.value,
-                          )}
-                          onClick={() =>
-                            toggleArrayFilter("possessionStatus", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Sub Property Type"
-                    name="subPropertyType"
-                    hasActiveFilters={filters.propertyTypes.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {(
-                        FILTER_OPTIONS.propertyTypes[
-                          filters.propertyCategory || "residential"
-                        ] || FILTER_OPTIONS.propertyTypes.residential
-                      ).map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.propertyTypes.includes(
-                            option.value,
-                          )}
-                          onClick={() =>
-                            toggleArrayFilter("propertyTypes", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Sale Type"
-                    name="saleType"
-                    hasActiveFilters={filters.saleType.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.saleType.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.saleType.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("saleType", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Ownership"
-                    name="ownership"
-                    hasActiveFilters={filters.ownership.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.ownership.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.ownership.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("ownership", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Furnishing"
-                    name="furnishing"
-                    hasActiveFilters={filters.furnishing.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.furnishing.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.furnishing.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("furnishing", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Amenities"
-                    name="amenities"
-                    hasActiveFilters={filters.amenities.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {(showAllAmenities
-                        ? FILTER_OPTIONS.amenities
-                        : FILTER_OPTIONS.amenities.slice(0, 6)
-                      ).map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.amenities.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("amenities", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                    {FILTER_OPTIONS.amenities.length > 6 && (
-                      <button
-                        onClick={() => setShowAllAmenities(!showAllAmenities)}
-                        className="text-primary text-sm mt-2"
-                      >
-                        {showAllAmenities
-                          ? "Show Less"
-                          : `+ ${FILTER_OPTIONS.amenities.length - 6} more`}
-                      </button>
-                    )}
-                  </FilterSection>
-
-                  <div className="py-3 flex items-center justify-between">
-                    <span className="font-medium text-gray-800">
-                      Verified Properties
-                    </span>
-                    <button
-                      onClick={() =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          verifiedOnly: !prev.verifiedOnly,
-                        }))
-                      }
-                      className={`w-12 h-6 rounded-full transition-colors ${filters.verifiedOnly ? "bg-primary" : "bg-gray-200"}`}
-                    >
-                      <div
-                        className={`w-5 h-5 bg-white rounded-full shadow transform transition-transform ${filters.verifiedOnly ? "translate-x-6" : "translate-x-0.5"}`}
-                      />
-                    </button>
-                  </div>
-
-                  <FilterSection
-                    title="Facing"
-                    name="facing"
-                    hasActiveFilters={filters.facing.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.facing.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.facing.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("facing", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Floor"
-                    name="floor"
-                    hasActiveFilters={filters.floor.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.floor.map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={filters.floor.includes(option.value)}
-                          onClick={() =>
-                            toggleArrayFilter("floor", option.value)
-                          }
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-
-                  <FilterSection
-                    title="Bathroom"
-                    name="bathroom"
-                    hasActiveFilters={filters.bathrooms.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {FILTER_OPTIONS.bathrooms.map((option) => (
-                        <ToggleChip
-                          key={option}
-                          label={option}
-                          selected={filters.bathrooms.includes(option)}
-                          onClick={() => toggleArrayFilter("bathrooms", option)}
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-                </div>
-
-                <div className="p-4 border-t border-gray-200 flex gap-3">
-                  <button
-                    onClick={() => {
-                      handleClearAll();
-                      setTimeout(() => handleSearch(1), 100);
-                    }}
-                    className="flex-1 py-2 text-primary font-bold hover:bg-terracotta-50 rounded-lg border border-primary"
-                  >
-                    Reset All
-                  </button>
-                  <Button
-                    onClick={() => handleSearch(1)}
-                    className="flex-1 bg-primary hover:bg-primary/90 font-bold"
-                  >
-                    Apply
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Main Content Area */}
-            <div className="flex-1">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
-                <div>
-                  <h1 className="text-xl font-semibold text-gray-800">
-                    {visibleCount} results | Properties for Sale in{" "}
-                    {displayCity}
-                  </h1>
-                  <button className="text-sm text-primary flex items-center gap-1 mt-1">
-                    <MapPin className="h-4 w-4" />
-                    Add Localities for more relevant results
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="text-gray-500">Sort by:</span>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                      className="border border-gray-200 rounded-lg px-3 py-2"
-                    >
-                      <option value="relevance">Relevance</option>
-                      <option value="price_low">Price: Low to High</option>
-                      <option value="price_high">Price: High to Low</option>
-                      <option value="newest">Most Recent</option>
-                      <option value="rate_low">Rate/sqft: Low to High</option>
-                      <option value="rate_high">Rate/sqft: High to Low</option>
-                    </select>
-                  </div>
-                  <div className="flex border border-gray-200 rounded-lg overflow-hidden">
-                    <button
-                      onClick={() => setViewMode("list")}
-                      className={`p-2 ${viewMode === "list" ? "bg-primary text-white" : "bg-white text-gray-600"}`}
-                    >
-                      <List className="h-5 w-5" />
-                    </button>
-                    <button
-                      onClick={() => setViewMode("grid")}
-                      className={`p-2 ${viewMode === "grid" ? "bg-primary text-white" : "bg-white text-gray-600"}`}
-                    >
-                      <Grid3X3 className="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:hidden mb-4">
-                <Button
-                  onClick={() => setMobileFiltersOpen(true)}
-                  variant="outline"
-                  className="w-full"
-                >
-                  <Filter className="h-4 w-4 mr-2" />
-                  Filters
-                  {getActiveFiltersCount() > 0 && (
-                    <span className="ml-2 bg-primary text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                      {getActiveFiltersCount()}
-                    </span>
-                  )}
-                </Button>
-              </div>
-
-              {loading ? (
-                activeTab === "projects" ? (
-                  <ProjectGridSkeleton variant="row" count={4} />
+              Properties for {usageWord.toLowerCase()}
+              <br />
+              <span className="text-ink-muted">in {displayCity}</span>
+            </motion.h1>
+            <div className="flex items-end gap-3" aria-live="polite">
+              <span className="font-display text-6xl font-light leading-none text-ink tabular-nums sm:text-7xl">
+                {loading || !hasSearched ? (
+                  <span className="inline-block h-[0.8em] w-[1.4em] animate-pulse rounded-lg bg-mist align-baseline" />
                 ) : (
-                  <PropertyGridSkeleton viewMode={viewMode} count={6} />
-                )
-              ) : visibleCount === 0 ? (
-                <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-                  <Building2 className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                  <h3 className="text-xl font-semibold text-gray-800 mb-2">
-                    No Properties Found
-                  </h3>
-                  <p className="text-gray-500 mb-4">
-                    No properties match your selected filters in {displayCity}.
-                  </p>
-                  <p className="text-gray-400 text-sm mb-4">
-                    Try adjusting your filters or browse all properties in this
-                    city.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                    <Button
-                      onClick={() => {
-                        handleClearAll();
-                        setTimeout(() => handleSearch(1), 100);
-                      }}
-                      className="bg-primary hover:bg-primary/90 font-bold"
-                    >
-                      Reset Filters & Show All
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setFilters((prev) => ({ ...prev, cities: [] }));
-                        setTimeout(() => handleSearch(1), 100);
-                      }}
-                      variant="outline"
-                    >
-                      Browse All Cities
-                    </Button>
-                  </div>
-
-                  {/* Suggestions Section */}
-                  {properties && properties.length > 0 && (
-                    <div className="mt-8 pt-6 border-t border-gray-200">
-                      <h4 className="text-lg font-semibold text-gray-700 mb-4">
-                        You might be interested in these properties
-                      </h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {properties.slice(0, 4).map((property) => (
-                          <Link
-                            key={property._id}
-                            href={`/property/${property._id}`}
-                            className="block p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-left"
-                          >
-                            <div className="flex gap-3">
-                              <img
-                                src={optimizeImage(
-                                  property.photos?.[0]?.url ||
-                                  PLACEHOLDER_IMAGE, 200)}
-                                loading="lazy" decoding="async"
-                                alt="Property"
-                                className="w-20 h-20 object-cover rounded-lg flex-shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <p className="font-medium text-gray-800 truncate">
-                                  {property.bhk_type}{" "}
-                                  {property.property_type?.replace(/_/g, " ")}
-                                </p>
-                                <p className="text-sm text-gray-500 truncate">
-                                  {property.address?.city},{" "}
-                                  {property.address?.state}
-                                </p>
-                                <p className="text-primary font-bold">
-                                  {formatPrice(property.price)}
-                                </p>
-                              </div>
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div
-                    className={
-                      viewMode === "grid"
-                        ? "grid grid-cols-1 md:grid-cols-2 gap-4"
-                        : "space-y-4"
-                    }
-                  >
-                    {visibleProperties.map((property) =>
-                      activeTab === "projects" ? (
-                        <ProjectCard
-                          key={property._id}
-                          project={property}
-                          variant={viewMode === "grid" ? "tile" : "row"}
-                        />
-                      ) : (
-                        <PropertyCard
-                          key={property._id}
-                          property={property}
-                          viewMode={viewMode}
-                          isLiked={likedIds.has(property._id)}
-                          isAuthenticated={isAuthenticated}
-                          onLikeToggle={handleLikeToggle}
-                          onContactClick={(contact) => {
-                            setSelectedPropertyContact(contact);
-                            setContactModalOpen(true);
-                          }}
-                        />
-                      ),
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between mt-6">
-                    <div className="text-sm text-gray-500">Page {page}</div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => handleSearch(page - 1)}
-                        disabled={page === 1}
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        onClick={() => handleSearch(page + 1)}
-                        disabled={!hasMore}
-                        className="bg-primary hover:bg-primary/90"
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              )}
+                  String(visibleCount).padStart(2, "0")
+                )}
+                {!loading && hasSearched && hasMore && <span className="text-terracotta-600">+</span>}
+              </span>
+              <span className="pb-2 text-sm text-ink-muted">{loading || !hasSearched ? "Searching…" : countLabel.replace(/^\S+\s/, "").toLowerCase()}</span>
             </div>
-
-            {/* Right Sidebar removed to prevent overflow */}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Mobile Footer Filter Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-black text-white md:hidden z-40">
-        <div className="flex items-center gap-4 overflow-x-auto px-3 py-2">
-          <button
-            onClick={() => shouldShowBhkFilters && openMobileFilter("bhk")}
-            className={`flex flex-col items-center text-xs min-w-[70px] ${shouldShowBhkFilters ? "" : "opacity-50 cursor-not-allowed"}`}
-          >
-            <Bed className="h-5 w-5" />
-            BHK
-          </button>
-          <button
-            onClick={() => openMobileFilter("budget")}
-            className="flex flex-col items-center text-xs min-w-[70px]"
-          >
-            <Layers className="h-5 w-5" />
-            Budget
-          </button>
-          <button
-            onClick={() => openMobileFilter("locality")}
-            className="flex flex-col items-center text-xs min-w-[70px]"
-          >
-            <MapPin className="h-5 w-5" />
-            Locality
-          </button>
-          <button
-            onClick={() => openMobileFilter("sort")}
-            className="flex flex-col items-center text-xs min-w-[90px]"
-          >
-            <SlidersHorizontal className="h-5 w-5" />
-            Sort/Filter
-          </button>
-          <button
-            onClick={() => openMobileFilter("projects")}
-            className="flex flex-col items-center text-xs min-w-[90px]"
-          >
-            <Building2 className="h-5 w-5" />
-            New Projects
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Filters Drawer */}
-      <AnimatePresence>
-        {mobileFiltersOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/50 z-50 lg:hidden"
-              onClick={() => setMobileFiltersOpen(false)}
-            />
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              className="fixed inset-x-0 bottom-0 w-full max-h-[70vh] bg-white z-50 lg:hidden overflow-y-auto rounded-t-2xl"
-            >
-              <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between z-10">
-                <h2 className="text-lg font-semibold">Filters</h2>
-                <button onClick={() => setMobileFiltersOpen(false)}>
-                  <X className="h-6 w-6" />
-                </button>
-              </div>
-              <div className="p-4 pb-20">
-                <div id="mobile-filter-sort">
-                  <FilterSection
-                    title="Sort By"
-                    name="sortBy"
-                    hasActiveFilters={!!sortBy}
+      {/* Sticky toolbar */}
+      <div className="sticky top-16 z-40 border-y border-line bg-paper/95 supports-[backdrop-filter]:bg-paper/85 supports-[backdrop-filter]:backdrop-blur-md">
+        <div className="container">
+          <div className="flex h-16 items-center gap-2" ref={dropdownRef}>
+            {/* Buy / Rent / Lease segment */}
+            <div className="flex shrink-0 rounded-full bg-mist p-1" role="tablist" aria-label="Listing purpose">
+              {USAGE_OPTIONS.map((option) => {
+                const active = filters.usageType === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFilters((prev) => ({ ...prev, usageType: option.value }))}
+                    className={cn(
+                      "relative rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors sm:px-4",
+                      active ? "text-white" : "text-ink-muted hover:text-ink",
+                    )}
                   >
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { label: "Relevance", value: "relevance" },
-                        { label: "Price - Low to High", value: "price_low" },
-                        { label: "Price - High to Low", value: "price_high" },
-                        { label: "Most Recent", value: "newest" },
-                        { label: "Rate/sqft - Low to High", value: "rate_low" },
-                        {
-                          label: "Rate/sqft - High to Low",
-                          value: "rate_high",
-                        },
-                      ].map((option) => (
-                        <ToggleChip
-                          key={option.value}
-                          label={option.label}
-                          selected={sortBy === option.value}
-                          onClick={() => setSortBy(option.value)}
-                        />
-                      ))}
-                    </div>
-                  </FilterSection>
-                </div>
+                    {active && (
+                      <motion.span
+                        layoutId="usage-segment"
+                        className="absolute inset-0 rounded-full bg-ink"
+                        transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                      />
+                    )}
+                    <span className="relative">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                <div id="mobile-filter-projects">
-                  <FilterSection
-                    title="New Projects"
-                    name="projects"
-                    hasActiveFilters={activeTab === "projects"}
-                  >
-                    <button
-                      onClick={() => setActiveTab("projects")}
-                      className={`px-4 py-2 rounded-full text-sm border ${activeTab === "projects" ? "bg-terracotta-50 text-primary border-terracotta-200" : "bg-white text-gray-600 border-gray-200"}`}
-                    >
-                      Show New Projects
-                    </button>
-                  </FilterSection>
-                </div>
-
-                <div id="mobile-filter-locality">
-                  <FilterSection
-                    title="Select City/Localities"
-                    name="locality"
-                    hasActiveFilters={filters.cities.length > 0}
-                  >
-                    <div className="flex flex-wrap gap-2 mb-3">
+            {/* Cities */}
+            <div className="relative hidden min-w-0 md:block" ref={cityAnchorRef}>
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === "cities" ? null : "cities")}
+                aria-expanded={openDropdown === "cities"}
+                className="flex h-10 max-w-[280px] items-center gap-1.5 rounded-full border border-line bg-white pl-3 pr-2.5 text-sm text-ink hover:border-ink/40"
+              >
+                <MapPin className="h-4 w-4 shrink-0 text-terracotta-600" />
+                <span className="truncate">{filters.cities.length ? filters.cities.join(", ") : "All cities"}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-ink-muted" />
+              </button>
+              <DropdownPortal anchorRef={cityAnchorRef} isOpen={openDropdown === "cities"}>
+                <motion.div {...popoverMotion} className={cn(popoverClass, "w-72")}>
+                  {filters.cities.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 p-2">
                       {filters.cities.map((city) => (
-                        <span
-                          key={city}
-                          className="flex items-center gap-1 bg-gray-100 rounded-full px-3 py-1.5 text-sm"
-                        >
+                        <span key={city} className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-xs text-white">
                           {city}
                           <button
-                            onClick={() =>
-                              setFilters((prev) => ({
-                                ...prev,
-                                cities: prev.cities.filter((c) => c !== city),
-                              }))
-                            }
-                            className="hover:bg-gray-200 rounded-full p-0.5"
+                            type="button"
+                            onClick={() => setFilters((prev) => ({ ...prev, cities: prev.cities.filter((c) => c !== city) }))}
+                            aria-label={`Remove ${city}`}
                           >
                             <X className="h-3 w-3" />
                           </button>
                         </span>
                       ))}
                     </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Add More"
-                        value={cityInput}
-                        onChange={(e) => setCityInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const value = cityInput.trim();
-                            if (value && !filters.cities.includes(value)) {
-                              setFilters((prev) => ({
-                                ...prev,
-                                cities: [...prev.cities, value],
-                              }));
-                            }
-                            setCityInput("");
-                          }
-                        }}
-                        className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                      />
+                  )}
+                  <div className="p-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={citySearch}
+                      onChange={(e) => setCitySearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && citySearch.trim()) {
+                          addCity(citySearch);
+                          setCitySearch("");
+                        }
+                      }}
+                      placeholder="Search or type a city"
+                      className="h-10 w-full rounded-full border border-line bg-paper px-4 text-sm focus:border-ink focus:outline-none"
+                    />
+                  </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    {INDIA_CITIES.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase()))
+                      .slice(0, 100)
+                      .map((city) => (
+                        <button
+                          type="button"
+                          key={city.name}
+                          onClick={() => {
+                            addCity(city.name);
+                            setCitySearch("");
+                            setOpenDropdown(null);
+                          }}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-mist",
+                            filters.cities.includes(city.name) ? "font-semibold text-terracotta-700" : "text-ink-soft",
+                          )}
+                        >
+                          {city.name}
+                          <span className="text-xs text-ink-muted">{city.state}</span>
+                        </button>
+                      ))}
+                    {INDIA_CITIES.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase())).length === 0 && (
+                      <p className="px-3 py-3 text-sm text-ink-muted">No match — press Enter to add “{citySearch}”.</p>
+                    )}
+                  </div>
+                </motion.div>
+              </DropdownPortal>
+            </div>
+
+            {/* Property type */}
+            <div className="relative hidden lg:block" ref={propertyTypeAnchorRef}>
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === "propertyType" ? null : "propertyType")}
+                aria-expanded={openDropdown === "propertyType"}
+                className={cn(
+                  "flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm",
+                  filters.propertyTypes.length ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:border-ink/40",
+                )}
+              >
+                {getSearchPropertyTypeLabel()}
+                <ChevronDown className="h-4 w-4 opacity-60" />
+              </button>
+              <DropdownPortal anchorRef={propertyTypeAnchorRef} isOpen={openDropdown === "propertyType"}>
+                <motion.div {...popoverMotion} className={cn(popoverClass, "w-64")}>
+                  {SEARCH_PROPERTY_TYPES.map((option) => {
+                    const on = filters.propertyTypes.includes(option.value);
+                    return (
                       <button
-                        onClick={() => {
-                          const value = cityInput.trim();
-                          if (value && !filters.cities.includes(value)) {
-                            setFilters((prev) => ({
-                              ...prev,
-                              cities: [...prev.cities, value],
-                            }));
-                          }
-                          setCityInput("");
-                        }}
-                        className="px-4 py-2 text-sm bg-gray-100 rounded-lg"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </FilterSection>
-                </div>
-
-                <div id="mobile-filter-budget">
-                  <FilterSection
-                    title="Budget"
-                    name="budget"
-                    hasActiveFilters={filters.minPrice || filters.maxPrice}
-                  >
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={filters.minPrice}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            minPrice: e.target.value,
-                          }))
-                        }
-                        className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                      >
-                        {FILTER_OPTIONS.budgetOptions.min.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-gray-400">to</span>
-                      <select
-                        value={filters.maxPrice}
-                        onChange={(e) =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            maxPrice: e.target.value,
-                          }))
-                        }
-                        className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                      >
-                        {FILTER_OPTIONS.budgetOptions.max.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </FilterSection>
-                </div>
-
-                <FilterSection
-                  title="Possession Status"
-                  name="possessionStatus"
-                  hasActiveFilters={filters.possessionStatus.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.possessionStatus.map((option) => (
-                      <ToggleChip
                         key={option.value}
-                        label={option.label}
-                        selected={filters.possessionStatus.includes(
-                          option.value,
+                        type="button"
+                        onClick={() => toggleArrayFilter("propertyTypes", option.value)}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm hover:bg-mist",
+                          on ? "font-semibold text-ink" : "text-ink-soft",
                         )}
-                        onClick={() =>
-                          toggleArrayFilter("possessionStatus", option.value)
-                        }
-                      />
+                      >
+                        {option.label}
+                        {on && <Check className="h-4 w-4 text-terracotta-600" />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </DropdownPortal>
+            </div>
+
+            {/* Budget */}
+            <div className="relative hidden lg:block" ref={budgetAnchorRef}>
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === "budget" ? null : "budget")}
+                aria-expanded={openDropdown === "budget"}
+                className={cn(
+                  "flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm tabular-nums",
+                  filters.minPrice || filters.maxPrice ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:border-ink/40",
+                )}
+              >
+                {getBudgetLabel()}
+                <ChevronDown className="h-4 w-4 opacity-60" />
+              </button>
+              <DropdownPortal anchorRef={budgetAnchorRef} isOpen={openDropdown === "budget"}>
+                <motion.div {...popoverMotion} className={cn(popoverClass, "w-72")}>
+                  <div className="grid grid-cols-2 rounded-full bg-mist p-1">
+                    {[
+                      ["min", "Min price"],
+                      ["max", "Max price"],
+                    ].map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setBudgetTab(k)}
+                        className={cn(
+                          "rounded-full py-1.5 text-sm font-semibold transition-colors",
+                          budgetTab === k ? "bg-white text-ink shadow-sm" : "text-ink-muted",
+                        )}
+                      >
+                        {label}
+                      </button>
                     ))}
                   </div>
-                </FilterSection>
-                <FilterSection
-                  title="Property Type"
-                  name="propertyType"
-                  hasActiveFilters={filters.propertyTypes.length > 0}
+                  <div className="mt-1 max-h-64 overflow-y-auto">
+                    {(budgetTab === "min" ? FILTER_OPTIONS.budgetOptions.min : FILTER_OPTIONS.budgetOptions.max).map((option) => {
+                      const on = (budgetTab === "min" ? filters.minPrice : filters.maxPrice) === option.value;
+                      return (
+                        <button
+                          key={option.label}
+                          type="button"
+                          onClick={() =>
+                            setFilters((prev) =>
+                              budgetTab === "min" ? { ...prev, minPrice: option.value } : { ...prev, maxPrice: option.value },
+                            )
+                          }
+                          className={cn(
+                            "w-full rounded-xl px-3 py-2 text-left text-sm tabular-nums hover:bg-mist",
+                            on ? "bg-terracotta-50 font-semibold text-terracotta-700" : "text-ink-soft",
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              </DropdownPortal>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleSearch(1)}
+              className="hidden h-10 items-center gap-1.5 rounded-full bg-terracotta-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-terracotta-700 lg:inline-flex"
+            >
+              <Search className="h-4 w-4" />
+              Search
+            </button>
+
+            <div className="ml-auto flex items-center gap-2">
+              <label className="relative hidden items-center sm:flex">
+                <span className="sr-only">Sort by</span>
+                <ArrowDownUp className="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="h-10 appearance-none rounded-full border border-line bg-white pl-9 pr-8 text-sm text-ink focus:border-ink focus:outline-none"
                 >
-                  <div className="flex flex-wrap gap-2">
-                    {SEARCH_PROPERTY_TYPES.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.propertyTypes.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("propertyTypes", option.value)
-                        }
+                  {SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-ink-muted" />
+              </label>
+
+              <div className="hidden rounded-full bg-mist p-1 sm:flex" role="tablist" aria-label="Layout">
+                {[
+                  ["grid", Grid3X3, "Grid view"],
+                  ["list", List, "List view"],
+                ].map(([mode, Icon, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === mode}
+                    aria-label={label}
+                    onClick={() => setViewMode(mode)}
+                    className={cn("relative grid h-8 w-8 place-items-center rounded-full", viewMode === mode ? "text-white" : "text-ink-muted")}
+                  >
+                    {viewMode === mode && (
+                      <motion.span
+                        layoutId="view-segment"
+                        className="absolute inset-0 rounded-full bg-ink"
+                        transition={{ type: "spring", stiffness: 420, damping: 36 }}
                       />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Sub Property Type"
-                  name="subPropertyType"
-                  hasActiveFilters={filters.propertyTypes.length > 0}
+                    )}
+                    <Icon className="relative h-4 w-4" />
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openMobileFilter("all")}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-ink bg-white px-4 text-sm font-semibold text-ink lg:hidden"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters
+                {activeFilters > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-terracotta-600 px-1 text-[11px] text-white tabular-nums">
+                    {activeFilters}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile quick chips */}
+      <div className="border-b border-line lg:hidden">
+        <div className="container flex gap-2 overflow-x-auto py-3 no-scrollbar">
+          {[
+            ["locality", filters.cities.length ? filters.cities.join(", ") : "All cities", true],
+            ["budget", getBudgetLabel(), true],
+            ["bhk", "BHK", shouldShowBhkFilters],
+            ["sort", SORT_OPTIONS.find((o) => o.value === sortBy)?.label || "Sort", true],
+            ["projects", "New projects", true],
+          ].map(([mode, label, enabled]) => (
+            <button
+              key={mode}
+              type="button"
+              disabled={!enabled}
+              onClick={() => openMobileFilter(mode)}
+              className="shrink-0 whitespace-nowrap rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] text-ink disabled:opacity-40"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className="container pb-24 pt-8">
+        <div className="grid gap-8 lg:grid-cols-[296px_minmax(0,1fr)]">
+          {/* Desktop filter sidebar */}
+          <aside className="hidden lg:block" aria-label="Filters">
+            <div className="sticky top-[8.5rem] flex max-h-[calc(100dvh-9.5rem)] flex-col rounded-panel border border-line bg-white">
+              <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                <p className="font-display text-lg text-ink">
+                  Filters
+                  {activeFilters > 0 && <span className="ml-2 text-sm text-terracotta-600 tabular-nums">({activeFilters})</span>}
+                </p>
+                {activeFilters > 0 && (
+                  <button type="button" onClick={resetAndSearch} className="text-sm font-semibold text-ink-muted hover:text-ink">
+                    Reset
+                  </button>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto px-5">{renderFilterPanel()}</div>
+              <div className="border-t border-line p-4">
+                <button
+                  type="button"
+                  onClick={() => handleSearch(1)}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-full bg-ink text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
                 >
-                  <div className="flex flex-wrap gap-2">
-                    {(
-                      FILTER_OPTIONS.propertyTypes[
-                        filters.propertyCategory || "residential"
-                      ] || FILTER_OPTIONS.propertyTypes.residential
-                    ).map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.propertyTypes.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("propertyTypes", option.value)
-                        }
+                  Apply filters
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* Results */}
+          <div className="min-w-0">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex rounded-full bg-mist p-1" role="tablist" aria-label="Result type">
+                {[
+                  ["properties", `All properties`],
+                  ["projects", "New projects"],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === key}
+                    onClick={() => setActiveTab(key)}
+                    className={cn(
+                      "relative rounded-full px-4 py-1.5 text-sm font-semibold transition-colors",
+                      activeTab === key ? "text-ink" : "text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    {activeTab === key && (
+                      <motion.span
+                        layoutId="result-tab"
+                        className="absolute inset-0 rounded-full bg-white shadow-sm"
+                        transition={{ type: "spring", stiffness: 420, damping: 36 }}
                       />
-                    ))}
-                  </div>
-                </FilterSection>
-                {shouldShowBhkFilters && (
-                  <div id="mobile-filter-bhk">
-                    <FilterSection
-                      title="BHK"
-                      name="bhk"
-                      hasActiveFilters={filters.bhkTypes.length > 0}
-                    >
-                      <div className="flex flex-wrap gap-2">
-                        {FILTER_OPTIONS.bhkOptions.map((option) => (
-                          <ToggleChip
-                            key={option}
-                            label={option}
-                            selected={filters.bhkTypes.includes(option)}
-                            onClick={() =>
-                              toggleArrayFilter("bhkTypes", option)
-                            }
+                    )}
+                    <span className="relative">{label}</span>
+                  </button>
+                ))}
+              </div>
+              {activeFilters > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAndSearch}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[13px] text-ink-soft hover:border-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear {activeFilters} {activeFilters === 1 ? "filter" : "filters"}
+                </button>
+              )}
+            </div>
+
+            {loading || !hasSearched ? (
+              activeTab === "projects" ? (
+                <ProjectGridSkeleton variant="row" count={4} />
+              ) : (
+                <div className={viewMode === "grid" ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"}>
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <ListingCardSkeleton key={i} layout={viewMode} />
+                  ))}
+                </div>
+              )
+            ) : visibleCount === 0 ? (
+              <div className="rounded-panel border border-line bg-white p-8 text-center sm:p-12">
+                <Building2 className="mx-auto h-10 w-10 text-ink-muted" />
+                <h2 className="mt-4 font-display text-3xl font-light text-ink">Nothing matches — yet.</h2>
+                <p className="mx-auto mt-2 max-w-md text-ink-muted">
+                  No properties match your filters in {displayCity}. Loosen a filter or look across every city.
+                </p>
+                <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={resetAndSearch}
+                    className="inline-flex h-11 items-center justify-center rounded-full bg-ink px-6 text-sm font-semibold text-white"
+                  >
+                    Reset filters
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, cities: [] }))}
+                    className="inline-flex h-11 items-center justify-center rounded-full border border-ink px-6 text-sm font-semibold text-ink"
+                  >
+                    Browse all cities
+                  </button>
+                </div>
+
+                {properties && properties.length > 0 && (
+                  <div className="mt-10 border-t border-line pt-8 text-left">
+                    <p className="eyebrow">You might like</p>
+                    <div className="mt-4 grid gap-3 md:grid-cols-2">
+                      {properties.slice(0, 4).map((property) => (
+                        <Link
+                          key={property._id}
+                          href={`/property/${property._id}`}
+                          className="flex gap-3 rounded-tile bg-paper p-3 transition-colors hover:bg-mist"
+                        >
+                          <img
+                            src={optimizeImage(property.photos?.[0]?.url || PLACEHOLDER_IMAGE, 200)}
+                            loading="lazy"
+                            decoding="async"
+                            alt=""
+                            className="aspect-square w-20 shrink-0 rounded-xl object-cover"
                           />
-                        ))}
-                      </div>
-                    </FilterSection>
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium text-ink">{propertyHeadline(property)}</span>
+                            <span className="block truncate text-sm text-ink-muted">{propertyLocation(property)}</span>
+                            <span className="block font-semibold text-ink tabular-nums">{displayPrice(property)}</span>
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
                   </div>
                 )}
-                <FilterSection
-                  title="Posted By"
-                  name="postedBy"
-                  hasActiveFilters={filters.postedBy.length > 0}
+              </div>
+            ) : (
+              <>
+                <motion.div
+                  layout
+                  className={
+                    activeTab === "projects"
+                      ? viewMode === "grid"
+                        ? "grid gap-5 sm:grid-cols-2"
+                        : "space-y-4"
+                      : viewMode === "grid"
+                        ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
+                        : "space-y-4"
+                  }
                 >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.postedBy.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.postedBy.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("postedBy", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title={areaLabel}
-                  name="coveredArea"
-                  hasActiveFilters={filters.minArea || filters.maxArea}
-                >
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {visibleProperties.map((property, i) =>
+                      activeTab === "projects" ? (
+                        <motion.div
+                          key={`p-${property._id}`}
+                          layout
+                          initial={{ opacity: 0, y: 16 }}
+                          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, delay: Math.min(i, 8) * 0.03 } }}
+                          exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.2 } }}
+                        >
+                          <ProjectCard project={property} variant={viewMode === "grid" ? "tile" : "row"} />
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key={property._id}
+                          layout
+                          initial={{ opacity: 0, y: 16 }}
+                          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 8) * 0.03 } }}
+                          exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.2 } }}
+                        >
+                          <ListingCard
+                            property={property}
+                            layout={viewMode}
+                            priority={i < 3}
+                            isLiked={likedIds.has(property._id)}
+                            onLike={(e) => handleLikeToggle(e, property._id)}
+                            onShare={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              shareOnWhatsApp(property);
+                            }}
+                            onQuickView={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setQuickViewProperty(property);
+                            }}
+                            footer={
+                              <ContactButton
+                                property={property}
+                                isAuthenticated={isAuthenticated}
+                                onContactClick={openContact}
+                              />
+                            }
+                          />
+                        </motion.div>
+                      ),
+                    )}
+                  </AnimatePresence>
+                </motion.div>
+
+                <div className="mt-10 flex items-center justify-between border-t border-line pt-6">
+                  <p className="text-sm text-ink-muted tabular-nums">Page {page}</p>
                   <div className="flex items-center gap-2">
-                    <select
-                      value={filters.minArea}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          minArea: e.target.value,
-                        }))
-                      }
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                    >
-                      {FILTER_OPTIONS.areaOptions.min.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-gray-400">to</span>
-                    <select
-                      value={filters.maxArea}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          maxArea: e.target.value,
-                        }))
-                      }
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                    >
-                      {FILTER_OPTIONS.areaOptions.max.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Sale Type"
-                  name="saleType"
-                  hasActiveFilters={filters.saleType.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.saleType.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.saleType.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("saleType", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Posted Since"
-                  name="postedSince"
-                  hasActiveFilters={!!filters.postedSince}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.postedSince.map((option) => (
-                      <ToggleChip
-                        key={option.value || "all"}
-                        label={option.label}
-                        selected={filters.postedSince === option.value}
-                        onClick={() =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            postedSince: option.value,
-                          }))
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Ownership"
-                  name="ownership"
-                  hasActiveFilters={filters.ownership.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.ownership.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.ownership.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("ownership", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Furnishing"
-                  name="furnishing"
-                  hasActiveFilters={filters.furnishing.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.furnishing.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.furnishing.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("furnishing", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Amenities"
-                  name="amenities"
-                  hasActiveFilters={filters.amenities.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {(showAllAmenities
-                      ? FILTER_OPTIONS.amenities
-                      : FILTER_OPTIONS.amenities.slice(0, 6)
-                    ).map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.amenities.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("amenities", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                  {FILTER_OPTIONS.amenities.length > 6 && (
                     <button
-                      onClick={() => setShowAllAmenities(!showAllAmenities)}
-                      className="text-primary text-sm mt-2"
+                      type="button"
+                      onClick={() => handleSearch(page - 1)}
+                      disabled={page === 1}
+                      className="inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:pointer-events-none disabled:opacity-40"
                     >
-                      {showAllAmenities
-                        ? "Show Less"
-                        : `+ ${FILTER_OPTIONS.amenities.length - 6} more`}
+                      Previous
                     </button>
-                  )}
-                </FilterSection>
-                <div className="py-3 flex items-center justify-between">
-                  <span className="font-medium text-gray-800">
-                    Verified Properties
+                    <button
+                      type="button"
+                      onClick={() => handleSearch(page + 1)}
+                      disabled={!hasMore}
+                      className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-ink-soft disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile filters sheet */}
+      <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <SheetContent side="bottom" className="lg:hidden">
+          <SheetHeader>
+            <SheetTitle>
+              Filters
+              {activeFilters > 0 && <span className="ml-2 text-base text-terracotta-600 tabular-nums">({activeFilters})</span>}
+            </SheetTitle>
+            <SheetDescription>
+              {displayCity} · for {usageWord.toLowerCase()}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-5">{renderFilterPanel({ mobile: true })}</div>
+          <SheetFooter>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="inline-flex h-12 flex-1 items-center justify-center rounded-full border border-ink text-sm font-semibold text-ink"
+            >
+              Reset all
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSearch(1)}
+              className="inline-flex h-12 flex-[1.4] items-center justify-center rounded-full bg-ink text-sm font-semibold text-white"
+            >
+              Show results
+            </button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {/* Quick view */}
+      <QuickView
+        property={quickViewProperty}
+        onOpenChange={(open) => !open && setQuickViewProperty(null)}
+        isAuthenticated={isAuthenticated}
+        onContactClick={openContact}
+        isLiked={quickViewProperty ? likedIds.has(quickViewProperty._id) : false}
+        onLike={handleLikeToggle}
+      />
+
+      {/* Contact sales person */}
+      <Dialog open={contactModalOpen && !!selectedPropertyContact} onOpenChange={setContactModalOpen}>
+        <DialogContent className="max-w-md gap-0 p-0">
+          {selectedPropertyContact && (
+            <>
+              <div className="rounded-t-panel bg-ink p-6 pr-14 text-white">
+                <p className="text-[11px] uppercase tracking-[0.18em] text-white/50">Regarding</p>
+                <DialogTitle className="mt-1 font-display text-xl font-light capitalize text-white">
+                  {selectedPropertyContact.propertyTitle}
+                </DialogTitle>
+              </div>
+              <div className="space-y-5 p-6">
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-sand text-terracotta-700">
+                    <Building2 className="h-6 w-6" />
                   </span>
-                  <button
-                    onClick={() =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        verifiedOnly: !prev.verifiedOnly,
-                      }))
-                    }
-                    className={`w-12 h-6 rounded-full transition-colors ${filters.verifiedOnly ? "bg-primary" : "bg-gray-200"}`}
-                  >
-                    <div
-                      className={`w-5 h-5 bg-white rounded-full shadow transform transition-transform ${filters.verifiedOnly ? "translate-x-6" : "translate-x-0.5"}`}
-                    />
-                  </button>
-                </div>
-                <FilterSection
-                  title="Photos & Videos"
-                  name="photosVideos"
-                  hasActiveFilters={filters.hasPhotos || filters.hasVideos}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    <ToggleChip
-                      label="Photos"
-                      selected={filters.hasPhotos}
-                      onClick={() =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          hasPhotos: !prev.hasPhotos,
-                        }))
-                      }
-                    />
-                    <ToggleChip
-                      label="Videos"
-                      selected={filters.hasVideos}
-                      onClick={() =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          hasVideos: !prev.hasVideos,
-                        }))
-                      }
-                    />
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Facing"
-                  name="facing"
-                  hasActiveFilters={filters.facing.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.facing.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.facing.includes(option.value)}
-                        onClick={() =>
-                          toggleArrayFilter("facing", option.value)
-                        }
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Floor"
-                  name="floor"
-                  hasActiveFilters={filters.floor.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.floor.map((option) => (
-                      <ToggleChip
-                        key={option.value}
-                        label={option.label}
-                        selected={filters.floor.includes(option.value)}
-                        onClick={() => toggleArrayFilter("floor", option.value)}
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title="Number of washrooms"
-                  name="bathroom"
-                  hasActiveFilters={filters.bathrooms.length > 0}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {FILTER_OPTIONS.bathrooms.map((option) => (
-                      <ToggleChip
-                        key={option}
-                        label={option}
-                        selected={filters.bathrooms.includes(option)}
-                        onClick={() => toggleArrayFilter("bathrooms", option)}
-                      />
-                    ))}
-                  </div>
-                </FilterSection>
-              </div>
-              <div className="sticky bottom-0 bg-white border-t border-gray-200 p-4 flex gap-3">
-                <button
-                  onClick={() => {
-                    handleClearAll();
-                  }}
-                  className="flex-1 py-3 text-primary font-bold border border-primary rounded-lg hover:bg-terracotta-50"
-                >
-                  Reset All
-                </button>
-                <Button
-                  onClick={() => handleSearch(1)}
-                  className="flex-1 bg-primary hover:bg-primary/90 py-3 font-bold"
-                >
-                  Apply Filters
-                </Button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* More Filters Modal */}
-      <AnimatePresence>
-        {moreFiltersOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/50 z-[70]"
-              onClick={() => setMoreFiltersOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 p-3 sm:p-6 z-[80]"
-            >
-              <div className="w-full h-full max-w-4xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col">
-                <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between">
-                  <h2 className="text-lg font-semibold">More Filters</h2>
-                  <button onClick={() => setMoreFiltersOpen(false)}>
-                    <X className="h-6 w-6" />
-                  </button>
-                </div>
-                <div className="p-6 overflow-y-auto flex-1">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          {areaLabel}
-                        </h3>
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={filters.minArea}
-                            onChange={(e) =>
-                              setFilters((prev) => ({
-                                ...prev,
-                                minArea: e.target.value,
-                              }))
-                            }
-                            className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                          >
-                            {FILTER_OPTIONS.areaOptions.min.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="text-gray-400">to</span>
-                          <select
-                            value={filters.maxArea}
-                            onChange={(e) =>
-                              setFilters((prev) => ({
-                                ...prev,
-                                maxArea: e.target.value,
-                              }))
-                            }
-                            className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
-                          >
-                            {FILTER_OPTIONS.areaOptions.max.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Possession Status
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.possessionStatus.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.possessionStatus.includes(
-                                option.value,
-                              )}
-                              onClick={() =>
-                                toggleArrayFilter(
-                                  "possessionStatus",
-                                  option.value,
-                                )
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Ownership
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.ownership.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.ownership.includes(
-                                option.value,
-                              )}
-                              onClick={() =>
-                                toggleArrayFilter("ownership", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Amenities
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.amenities.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.amenities.includes(
-                                option.value,
-                              )}
-                              onClick={() =>
-                                toggleArrayFilter("amenities", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-4">
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Facing
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.facing.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.facing.includes(option.value)}
-                              onClick={() =>
-                                toggleArrayFilter("facing", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Floor
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.floor.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.floor.includes(option.value)}
-                              onClick={() =>
-                                toggleArrayFilter("floor", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Furnishing
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.furnishing.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.furnishing.includes(
-                                option.value,
-                              )}
-                              onClick={() =>
-                                toggleArrayFilter("furnishing", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-gray-800 mb-3">
-                          Posted By
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {FILTER_OPTIONS.postedBy.map((option) => (
-                            <ToggleChip
-                              key={option.value}
-                              label={option.label}
-                              selected={filters.postedBy.includes(option.value)}
-                              onClick={() =>
-                                toggleArrayFilter("postedBy", option.value)
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="sticky bottom-0 bg-white border-t border-gray-200 p-4 flex justify-end gap-3">
-                  <button
-                    onClick={() => {
-                      handleClearAll();
-                    }}
-                    className="px-6 py-2 text-primary font-bold hover:bg-terracotta-50 rounded-lg border border-primary"
-                  >
-                    Reset All
-                  </button>
-                  <Button
-                    onClick={() => handleSearch(1)}
-                    className="px-8 bg-primary hover:bg-primary/90 font-bold"
-                  >
-                    Apply & View Properties
-                  </Button>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Contact Sales Person Modal */}
-      <AnimatePresence>
-        {contactModalOpen && selectedPropertyContact && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/50 z-[100]"
-              onClick={() => setContactModalOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 flex items-center justify-center z-[110] p-4"
-            >
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-                <div className="bg-primary text-white p-4 flex items-center justify-between">
-                  <h2 className="text-lg font-semibold">
-                    Contact Sales Person
-                  </h2>
-                  <button onClick={() => setContactModalOpen(false)}>
-                    <X className="h-6 w-6" />
-                  </button>
-                </div>
-
-                <div className="p-6">
-                  {/* Property Info */}
-                  <div className="mb-6 pb-4 border-b border-gray-200">
-                    <p className="text-sm text-gray-500">Regarding:</p>
-                    <p className="font-medium text-gray-800">
-                      {selectedPropertyContact.propertyTitle}
-                    </p>
-                  </div>
-
-                  {/* Contact Person Info */}
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center">
-                      <Building2 className="h-7 w-7 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-lg text-gray-800">
-                        {selectedPropertyContact.name}
-                      </h3>
-                      {selectedPropertyContact.city && (
-                        <p className="text-sm text-gray-500 flex items-center gap-1">
-                          <MapPin className="h-3 w-3" />{" "}
+                  <div>
+                    <p className="font-semibold text-ink">{selectedPropertyContact.name}</p>
+                    <DialogDescription className="flex items-center gap-1 text-sm text-ink-muted">
+                      {selectedPropertyContact.city ? (
+                        <>
+                          <MapPin className="h-3.5 w-3.5" />
                           {selectedPropertyContact.city}
-                        </p>
+                        </>
+                      ) : (
+                        "Sales contact"
                       )}
-                    </div>
+                    </DialogDescription>
                   </div>
-
-                  {/* Contact Details & Actions */}
-                  {selectedPropertyContact.phone ? (
-                    <>
-                      {/* Phone Number Display */}
-                      <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg mb-4">
-                        <div className="flex items-center gap-3">
-                          <Phone className="h-5 w-5 text-primary" />
-                          <span className="font-medium">
-                            {selectedPropertyContact.phone}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(
-                              selectedPropertyContact.phone,
-                            );
-                            alert("Phone number copied!");
-                          }}
-                          className="text-primary hover:text-primary/80"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      {/* Action Buttons - Mobile View */}
-                      <div className="md:hidden space-y-3">
-                        <a
-                          href={`tel:${selectedPropertyContact.phone}`}
-                          className="flex items-center justify-center gap-2 w-full py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-semibold transition-colors"
-                        >
-                          <Phone className="h-5 w-5" />
-                          Call Now
-                        </a>
-                        <a
-                          href={`https://wa.me/${(selectedPropertyContact.whatsapp || selectedPropertyContact.phone)?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Hi, I'm interested in your property: ${selectedPropertyContact.propertyTitle}. Please share more details.`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center gap-2 w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold transition-colors"
-                        >
-                          <MessageCircle className="h-5 w-5" />
-                          WhatsApp
-                        </a>
-                      </div>
-
-                      {/* Action Button - Desktop View */}
-                      <div className="hidden md:block">
-                        <a
-                          href={`https://wa.me/${(selectedPropertyContact.whatsapp || selectedPropertyContact.phone)?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Hi, I'm interested in your property: ${selectedPropertyContact.propertyTitle}. Please share more details.`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center gap-2 w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold transition-colors"
-                        >
-                          <MessageCircle className="h-5 w-5" />
-                          WhatsApp
-                        </a>
-                      </div>
-                    </>
-                  ) : (
-                    /* No Contact Info */
-                    <div className="text-center py-4">
-                      <p className="text-gray-500">
-                        Contact information not available.
-                      </p>
-                      <Link
-                        href={`/property/${selectedPropertyContact.propertyId}`}
-                      >
-                        <Button className="mt-3 bg-primary hover:bg-primary/90">
-                          View Property Details
-                        </Button>
-                      </Link>
-                    </div>
-                  )}
                 </div>
+
+                {selectedPropertyContact.phone ? (
+                  <>
+                    <div className="flex items-center justify-between rounded-tile bg-paper p-4">
+                      <span className="flex items-center gap-3 font-semibold text-ink tabular-nums">
+                        <Phone className="h-4 w-4 text-terracotta-600" />
+                        {selectedPropertyContact.phone}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(selectedPropertyContact.phone);
+                          toast.success("Phone number copied");
+                        }}
+                        className="grid h-9 w-9 place-items-center rounded-full text-ink-muted hover:bg-mist hover:text-ink"
+                        aria-label="Copy phone number"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <a
+                        href={`tel:${selectedPropertyContact.phone}`}
+                        className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white md:hidden"
+                      >
+                        <Phone className="h-4 w-4" />
+                        Call now
+                      </a>
+                      <a
+                        href={contactWaUrl(selectedPropertyContact)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#1F7A4D] text-sm font-semibold text-white transition-colors hover:bg-[#186440] md:col-span-2"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        WhatsApp
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-tile bg-paper p-5 text-center">
+                    <p className="text-ink-muted">Contact information not available.</p>
+                    <Link
+                      href={`/property/${selectedPropertyContact.propertyId}`}
+                      className="mt-3 inline-flex h-11 items-center justify-center rounded-full bg-ink px-6 text-sm font-semibold text-white"
+                    >
+                      View property details
+                    </Link>
+                  </div>
+                )}
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
