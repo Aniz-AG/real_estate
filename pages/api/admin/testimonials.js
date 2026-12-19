@@ -35,7 +35,7 @@ async function handler(req, res) {
             const testimonial = await Testimonial.findByIdAndUpdate(
                 id,
                 { isApproved, isFeatured },
-                { new: true }
+                { returnDocument: 'after' }
             );
 
             if (!testimonial) {

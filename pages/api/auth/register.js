@@ -1,6 +1,7 @@
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
-import { generateToken } from '@/lib/helpers';
+import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
+import { isPhone } from '@/lib/sanitize';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -14,7 +15,7 @@ const handler = async (req, res) => {
 
 const handleRegister = async (req, res) => {
     try {
-        const { username, phone, city, state } = req.body;
+        const { username, phone, city, state } = req.body || {};
 
         // Validation
         if (!username || !phone || !state) {
@@ -22,6 +23,22 @@ const handleRegister = async (req, res) => {
                 success: false,
                 message: 'All fields are required'
             });
+        }
+
+        // Plain strings only (no Mongo operator objects), within sane lengths.
+        const fields = [username, city, state];
+        if (
+            !isPhone(phone) ||
+            fields.some((v) => typeof v !== 'string' || v.trim().length < 2 || v.length > 50)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid name, 10-digit phone number, city and state',
+            });
+        }
+
+        if (!rateLimit(`register:ip:${getClientIp(req)}`, { limit: 10, windowMs: 60 * 60 * 1000 })) {
+            return tooMany(res, 'Too many sign-ups from this network. Please try again later.');
         }
 
         // Check if user already exists
@@ -42,13 +59,11 @@ const handleRegister = async (req, res) => {
             state,
         });
 
-        // Generate token
-        const token = generateToken(user._id);
-
+        // No session here: registration doesn't prove the caller owns the
+        // phone number, so a token is only issued after OTP verification.
         res.status(201).json({
             success: true,
             message: 'User registered successfully',
-            token,
             user: {
                 _id: user._id,
                 username: user.username,

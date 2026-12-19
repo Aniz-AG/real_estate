@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { Property } from "@/models/propertyModel";
 import { Builder } from "@/models/builderModel";
+import { literalRegExp } from "@/lib/sanitize";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -18,7 +19,7 @@ export default async function handler(req, res) {
     // Build query
     const baseQuery = { status: "available" };
     if (city) {
-      baseQuery["address.city"] = { $regex: new RegExp(city, "i") };
+      baseQuery["address.city"] = { $regex: literalRegExp(city) };
     }
 
     // Fetch featured properties

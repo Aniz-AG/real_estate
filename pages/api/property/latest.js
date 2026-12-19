@@ -2,6 +2,7 @@ import { connectDB } from '@/lib/db';
 import { Property } from '@/models/propertyModel';
 import { User } from '@/models/userModel'; // Required for populate to work
 import { Builder } from '@/models/builderModel'; // Required for populate to work
+import { literalRegExp } from '@/lib/sanitize';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -14,12 +15,15 @@ export default async function handler(req, res) {
             const filter = {};
             if (city) {
                 // Case-insensitive city search
-                filter['address.city'] = { $regex: new RegExp(`^${city}$`, 'i') };
+                filter['address.city'] = { $regex: literalRegExp(city, { exact: true }) };
             }
+
+            // Capped: an unbounded ?limit= would dump the whole collection.
+            const parsedLimit = Math.min(Math.max(parseInt(limit) || 12, 1), 50);
 
             const properties = await Property.find(filter)
                 .sort({ createdAt: -1 })
-                .limit(parseInt(limit))
+                .limit(parsedLimit)
                 .populate('uploaded_by', 'username email photo city state')
                 .populate('builder');
 

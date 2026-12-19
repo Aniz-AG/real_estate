@@ -1,5 +1,8 @@
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
+import { asString } from '@/lib/sanitize';
+
+const AGENT_PUBLIC_FIELDS = 'username email phone photo city state';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -11,7 +14,9 @@ export default async function handler(req, res) {
     try {
         const { id } = req.query;
 
-        const agent = await User.findById(id).select('-likes');
+        // Public endpoint: only agents (admins), and only their public profile.
+        // Never a regular user's record, search history or activity.
+        const agent = await User.findOne({ _id: asString(id), role: 'admin' }).select(AGENT_PUBLIC_FIELDS);
 
         if (!agent) {
             return res.status(404).json({
