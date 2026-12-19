@@ -1,6 +1,7 @@
 import { connectDB } from '@/lib/db';
 import { Property } from '@/models/propertyModel';
 import { User } from '@/models/userModel'; // Required for populate
+import { asString } from '@/lib/sanitize';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -12,7 +13,7 @@ export default async function handler(req, res) {
     try {
         const { id } = req.query;
 
-        const properties = await Property.find({ uploaded_by: id })
+        const properties = await Property.find({ uploaded_by: asString(id) })
             .sort({ createdAt: -1 })
             .populate('uploaded_by', 'username email photo city state');
 

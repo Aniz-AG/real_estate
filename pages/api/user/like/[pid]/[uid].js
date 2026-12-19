@@ -17,6 +17,15 @@ const handler = async (req, res) => {
 const toggleLike = asyncHandler(async (req, res) => {
     const { pid, uid } = req.query;
 
+    // The URL carries a user id, but only the signed-in user's own likes may
+    // change: never act on someone else's account.
+    if (uid !== req.user._id) {
+        return res.status(403).json({
+            success: false,
+            message: 'You can only update your own saved properties',
+        });
+    }
+
     const property = await Property.findById(pid);
     if (!property) {
         return res.status(404).json({

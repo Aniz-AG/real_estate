@@ -12,6 +12,11 @@ async function handler(req, res) {
 
     const [pid, uid] = params;
 
+    // Only the signed-in user's own likes can be read or changed.
+    if (uid !== req.user._id) {
+        return res.status(403).json({ success: false, message: 'You can only access your own saved properties' });
+    }
+
     await connectDB();
 
     if (req.method === 'GET') {

@@ -4,6 +4,7 @@ import { User } from "@/models/userModel";
 import { Builder } from "@/models/builderModel";
 import { asyncHandler, verifyToken } from "@/lib/helpers";
 import * as cookie from "cookie";
+import { asString, literalRegExp } from "@/lib/sanitize";
 
 export default async function handler(req, res) {
   await connectDB();
@@ -111,11 +112,13 @@ const searchProperties = asyncHandler(async (req, res) => {
       };
     }
   }
-  if (state) filter["address.state"] = new RegExp(state, "i");
-  if (locality) filter["address.locality"] = new RegExp(locality, "i");
+  // Escaped: raw user input as a pattern can hang the database (ReDoS) or 500.
+  if (asString(state)) filter["address.state"] = literalRegExp(state);
+  if (asString(locality)) filter["address.locality"] = literalRegExp(locality);
 
-  if (property_category) {
-    filter.property_category = property_category;
+  // Scalar filters accept plain strings only, never Mongo operator objects.
+  if (asString(property_category)) {
+    filter.property_category = asString(property_category);
   }
 
   // Property type filter (can be comma-separated) with alias expansion
@@ -174,8 +177,8 @@ const searchProperties = asyncHandler(async (req, res) => {
     }
   }
 
-  if (usage_type) filter.usage_type = usage_type;
-  if (status) filter.status = status;
+  if (asString(usage_type)) filter.usage_type = asString(usage_type);
+  if (asString(status)) filter.status = asString(status);
 
   // Bedroom/Bathroom filters
   if (bedrooms) filter.nums_bedrooms = { $gte: parseInt(bedrooms) };

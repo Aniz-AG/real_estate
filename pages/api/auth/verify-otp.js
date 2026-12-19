@@ -4,6 +4,7 @@ import { OTP } from '@/models/otpModel';
 import { asyncHandler, generateToken } from '@/lib/helpers';
 import * as cookie from 'cookie';
 import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
+import { isPhone, isOtp } from '@/lib/sanitize';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -15,12 +16,21 @@ const handler = async (req, res) => {
 };
 
 const verifyOtp = asyncHandler(async (req, res) => {
-    const { phone, otp } = req.body;
+    const { phone, otp } = req.body || {};
 
     if (!phone || !otp) {
         return res.status(400).json({
             success: false,
             message: 'Phone and OTP are required',
+        });
+    }
+
+    // Must be plain digit strings: an object such as { "$ne": null } would
+    // otherwise act as a Mongo operator and match another account.
+    if (!isPhone(phone) || !isOtp(otp)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Enter a valid 10-digit phone number and 6-digit OTP',
         });
     }
 
