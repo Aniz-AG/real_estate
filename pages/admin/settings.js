@@ -19,7 +19,21 @@ import {
   X,
   Settings as SettingsIcon,
   LayoutGrid,
+  ShieldCheck,
 } from "lucide-react";
+
+const RERA_OPTIONS = [
+  {
+    value: "per_property",
+    label: "Per listing",
+    help: "A listing shows its RERA number only when its own switch is on.",
+  },
+  {
+    value: "hidden",
+    label: "Hide everywhere",
+    help: "No RERA number appears anywhere on the website, whatever each listing says.",
+  },
+];
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
 import { INDIA_CITIES, getStateForCity } from "@/lib/indiaCities";
@@ -71,6 +85,7 @@ export default function AdminSettings() {
       youtube: "",
     },
     show_top_cities: true,
+    rera_mode: "per_property",
   });
 
   const showToast = (message, type = "success") => {
@@ -120,6 +135,7 @@ export default function AdminSettings() {
           youtube: s.social?.youtube || "",
         },
         show_top_cities: s.show_top_cities !== false,
+        rera_mode: s.rera_mode === "hidden" ? "hidden" : "per_property",
       });
     } catch (error) {
       showToast("Failed to load settings", "error");
@@ -424,6 +440,51 @@ export default function AdminSettings() {
                     />
                   </button>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card className="shadow-lg">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-primary" /> RERA display
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <fieldset className="space-y-3">
+                  <legend className="sr-only">RERA display</legend>
+                  {RERA_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                        formData.rera_mode === opt.value
+                          ? "border-primary bg-primary/5"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="rera_mode"
+                        value={opt.value}
+                        checked={formData.rera_mode === opt.value}
+                        onChange={() =>
+                          setFormData((prev) => ({ ...prev, rera_mode: opt.value }))
+                        }
+                        className="mt-1 h-4 w-4"
+                      />
+                      <span>
+                        <span className="block font-medium">{opt.label}</span>
+                        <span className="block text-sm text-muted-foreground">{opt.help}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Turn numbers on per listing, or all at once, from{" "}
+                  <Link href="/admin/properties" className="underline">
+                    Manage Properties
+                  </Link>
+                  .
+                </p>
               </CardContent>
             </Card>
 

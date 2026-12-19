@@ -28,6 +28,7 @@ import {
   Star,
   Crown,
   TrendingUp,
+  ShieldCheck,
 } from "lucide-react";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
@@ -87,6 +88,9 @@ export default function ManageProperties() {
   const [togglingFeature, setTogglingFeature] = useState(null);
   const [toast, setToast] = useState(null);
   const [mounted, setMounted] = useState(false);
+  // { withNumber, shown, rera_mode } for the RERA bar above the grid
+  const [reraStats, setReraStats] = useState(null);
+  const [bulkRera, setBulkRera] = useState(false);
 
   const showToast = (message, type = "success") => {
     setToast({ message, type });
@@ -116,6 +120,42 @@ export default function ManageProperties() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [page, isAuthenticated, user, mounted]);
+
+  useEffect(() => {
+    if (mounted && isAuthenticated && user?.role === "admin") fetchReraStats();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
+  }, [isAuthenticated, user, mounted]);
+
+  const fetchReraStats = async () => {
+    try {
+      const res = await axios.get("/api/admin/properties/rera-bulk");
+      setReraStats(res.data);
+    } catch (error) {
+      console.error("Error fetching RERA counts:", error);
+    }
+  };
+
+  const handleShowAllRera = async () => {
+    if (!reraStats) return;
+    const pending = reraStats.withNumber - reraStats.shown;
+    if (
+      !confirm(
+        `Show the RERA number on the website for all ${pending} listing${pending === 1 ? "" : "s"} that have one but hide it now?`,
+      )
+    )
+      return;
+    setBulkRera(true);
+    try {
+      const res = await axios.post("/api/admin/properties/rera-bulk");
+      showToast(res.data.message || "RERA numbers updated");
+      await Promise.all([fetchProperties(), fetchReraStats()]);
+    } catch (error) {
+      console.error("RERA bulk update error:", error);
+      showToast("Failed to update RERA display", "error");
+    } finally {
+      setBulkRera(false);
+    }
+  };
 
   const fetchProperties = async () => {
     setLoading(true);
@@ -172,10 +212,15 @@ export default function ManageProperties() {
         ),
       );
 
-      const featureName = featureType.replace("is_", "").replace("_", " ");
-      showToast(
-        `Property ${!currentValue ? "added to" : "removed from"} ${featureName}`,
-      );
+      if (featureType === "show_rera") {
+        showToast(!currentValue ? "RERA number shown on the website" : "RERA number hidden from the website");
+        fetchReraStats();
+      } else {
+        const featureName = featureType.replace("is_", "").replace("_", " ");
+        showToast(
+          `Property ${!currentValue ? "added to" : "removed from"} ${featureName}`,
+        );
+      }
     } catch (error) {
       console.error("Toggle feature error:", error);
       showToast("Failed to update property", "error");
@@ -275,6 +320,45 @@ export default function ManageProperties() {
               </Button>
             </div>
           </motion.form>
+
+          {/* RERA display: how many listings show their number, and a bulk switch */}
+          {reraStats && reraStats.withNumber > 0 && (
+            <div className="mb-8 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-600" />
+                <div>
+                  <p className="font-medium">
+                    RERA numbers: shown on {reraStats.shown} of {reraStats.withNumber} listing
+                    {reraStats.withNumber === 1 ? "" : "s"} that have one
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {reraStats.rera_mode === "hidden" ? (
+                      <>
+                        Hidden everywhere right now by{" "}
+                        <Link href="/admin/settings" className="underline">
+                          Settings
+                        </Link>
+                        , whatever each listing says.
+                      </>
+                    ) : (
+                      "Each listing's RERA switch decides whether its number is on the website."
+                    )}
+                  </p>
+                </div>
+              </div>
+              {reraStats.shown < reraStats.withNumber && (
+                <Button
+                  variant="outline"
+                  className="rounded-xl w-full sm:w-auto"
+                  onClick={handleShowAllRera}
+                  disabled={bulkRera}
+                >
+                  {bulkRera ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  Show RERA on all listings that have a number
+                </Button>
+              )}
+            </div>
+          )}
 
           {/* Properties Grid */}
           {loading ? (
@@ -514,6 +598,38 @@ export default function ManageProperties() {
                             </button>
                           </div>
                         </div>
+
+                        {/* RERA number on the website (only listings that have one) */}
+                        {property.rera_number && (
+                          <div className="mt-3 pt-3 border-t flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-xs text-gray-500 font-medium">RERA number</p>
+                              <p className="text-xs text-gray-700 truncate" title={property.rera_number}>
+                                {property.rera_number}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleFeature(property._id, "show_rera", property.show_rera)
+                              }
+                              disabled={togglingFeature === `${property._id}-show_rera`}
+                              aria-pressed={Boolean(property.show_rera)}
+                              className={`flex flex-shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                                property.show_rera
+                                  ? "bg-emerald-100 text-emerald-700 border border-emerald-300"
+                                  : "bg-gray-100 text-gray-600 hover:bg-emerald-50 hover:text-emerald-600 border border-gray-200"
+                              }`}
+                            >
+                              {togglingFeature === `${property._id}-show_rera` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                              )}
+                              {property.show_rera ? "Shown on website" : "Hidden on website"}
+                            </button>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   </motion.div>

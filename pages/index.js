@@ -68,7 +68,7 @@ function SectionHeading({ eyebrow, title, aside, className }) {
 }
 
 
-export default function Home({ latestProperties = [], initialTopCities = [] }) {
+export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false }) {
   const dispatch = useDispatch();
   const { properties, cityProperties, cityLoading, selectedCity } = useSelector((state) => state.property);
   const [ssrProperties] = useState(latestProperties);
@@ -206,6 +206,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
         selectedCity={selectedCity}
         totalListings={totalListings}
         cityCount={topCities.length}
+        reraOnListings={reraOnListings}
       />
 
       {/* Personalised: the visitor's city first, then the rest of the country. */}
@@ -324,7 +325,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
         <EliteProjects projects={eliteProjects} loading={featuredLoading} scope={featuredScope} />
       )}
 
-      <WhySection topCities={topCities} />
+      <WhySection topCities={topCities} reraOnListings={reraOnListings} />
 
       {builders.length > 0 && (
         <BuildersMarquee builders={builders} scopedCity={buildersScopedToCity ? selectedCity : null} />
@@ -339,7 +340,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
 /* Hero                                                                      */
 /* ------------------------------------------------------------------------ */
 
-function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount }) {
+function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings }) {
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: frameRef, offset: ["start start", "end start"] });
   // Gentle parallax: the photo drifts slower than the page (transform only).
@@ -373,8 +374,10 @@ function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListin
             transition={{ duration: 0.6, ease: EASE, delay: 0.25 }}
           >
             <p className="max-w-sm text-[15px] leading-relaxed text-ink-muted">
-              Flats, villas, plots and offices from builders and owners — with prices, RERA details and a
-              direct line to our desk.
+              {/* Promise RERA details only while listings actually show them. */}
+              {reraOnListings
+                ? "Flats, villas, plots and offices from builders and owners — with prices, RERA details and a direct line to our desk."
+                : "Flats, villas, plots and offices from builders and owners — with prices and a direct line to our desk."}
             </p>
             {totalListings > 0 && (
               <dl className="flex gap-8">
@@ -868,18 +871,21 @@ export async function getServerSideProps({ req }) {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`;
 
   try {
-    const [latestRes, topCitiesRes] = await Promise.all([
+    const [latestRes, topCitiesRes, settingsRes] = await Promise.all([
       fetch(`${baseUrl}/api/property/latest`),
       fetch(`${baseUrl}/api/property/top-cities`),
+      fetch(`${baseUrl}/api/settings`),
     ]);
 
     const latestJson = latestRes.ok ? await latestRes.json() : {};
     const topCitiesJson = topCitiesRes.ok ? await topCitiesRes.json() : {};
+    const settingsJson = settingsRes.ok ? await settingsRes.json() : {};
 
     return {
       props: {
         latestProperties: latestJson.properties || [],
         initialTopCities: topCitiesJson.cities || [],
+        reraOnListings: settingsJson.settings?.rera_on_listings === true,
       },
     };
   } catch (error) {
@@ -887,6 +893,7 @@ export async function getServerSideProps({ req }) {
       props: {
         latestProperties: [],
         initialTopCities: [],
+        reraOnListings: false,
       },
     };
   }

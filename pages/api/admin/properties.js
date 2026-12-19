@@ -5,6 +5,7 @@ import { User } from "@/models/userModel"; // Required for populate
 import { withAuth } from "@/lib/middleware";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/lib/helpers";
 import { cacheDeleteByPrefix } from "@/lib/cache";
+import { invalidateListingSettings } from "@/lib/listingSettings";
 import formidable from "formidable";
 import { v2 as cloudinary } from "cloudinary";
 
@@ -42,7 +43,25 @@ const handler = async (req, res) => {
   res.status(405).json({ success: false, message: "Method not allowed" });
 };
 
+// One listing in full, for the admin edit form. The public
+// /api/property/[id] hides fields such as an unpublished RERA number.
+const getProperty = async (req, res) => {
+  const property = await Property.findById(req.query.id).populate("builder");
+  if (!property) {
+    return res.status(404).json({ success: false, message: "Property not found" });
+  }
+  return res.status(200).json({ success: true, property });
+};
+
 const getProperties = async (req, res) => {
+  if (req.query.id) {
+    try {
+      return await getProperty(req, res);
+    } catch (error) {
+      console.error("Get admin property error:", error);
+      return res.status(500).json({ success: false, message: "Failed to fetch property" });
+    }
+  }
   try {
     const { page = 1, search = "" } = req.query;
     const limit = 12;
@@ -218,6 +237,8 @@ const updateProperty = async (req, res) => {
         getValue(fields.price_text) || property.price_text;
       property.rera_number =
         getValue(fields.rera_number) || property.rera_number;
+      const showRera = parseBool(fields.show_rera);
+      if (showRera !== undefined) property.show_rera = showRera;
       property.google_maps_link =
         getValue(fields.google_maps_link) || property.google_maps_link;
       property.contact_person_name =
@@ -327,6 +348,7 @@ const updateProperty = async (req, res) => {
       property.has_videos = !!property.video_url;
 
       await property.save();
+      invalidateListingSettings();
 
       const newBuilderId = property.builder?.toString();
       if (previousBuilderId) cacheDeleteByPrefix(`builder:${previousBuilderId}:`);
@@ -380,6 +402,7 @@ const deleteProperty = async (req, res) => {
     }
 
     await Property.findByIdAndDelete(id);
+    invalidateListingSettings();
 
     if (property.builder) {
       cacheDeleteByPrefix(`builder:${property.builder.toString()}:`);

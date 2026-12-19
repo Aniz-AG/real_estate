@@ -2,6 +2,8 @@ import { connectDB } from '@/lib/db';
 import { Property } from '@/models/propertyModel';
 import { User } from '@/models/userModel'; // Required for populate
 import { asString } from '@/lib/sanitize';
+import { toPublicProperties } from '@/lib/publicProperty';
+import { getListingSettings } from '@/lib/listingSettings';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -19,7 +21,7 @@ export default async function handler(req, res) {
 
         res.status(200).json({
             success: true,
-            properties,
+            properties: toPublicProperties(properties, await getListingSettings()),
             count: properties.length,
         });
     } catch (error) {

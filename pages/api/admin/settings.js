@@ -1,6 +1,9 @@
 import { connectDB } from "@/lib/db";
 import { SiteSettings } from "@/models/siteSettingsModel";
 import { withAuth } from "@/lib/middleware";
+import { invalidateListingSettings } from "@/lib/listingSettings";
+
+const RERA_MODES = ["per_property", "hidden"];
 
 async function handler(req, res) {
   await connectDB();
@@ -32,7 +35,12 @@ async function handler(req, res) {
         office_hours,
         social,
         show_top_cities,
+        rera_mode,
       } = req.body;
+
+      if (rera_mode !== undefined && !RERA_MODES.includes(rera_mode)) {
+        return res.status(400).json({ success: false, message: "Invalid RERA display setting" });
+      }
 
       const settings = await SiteSettings.findOneAndUpdate(
         {},
@@ -48,9 +56,12 @@ async function handler(req, res) {
           office_hours,
           social,
           show_top_cities,
+          // Only when sent, so an older admin page can't reset it.
+          ...(rera_mode !== undefined && { rera_mode }),
         },
         { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
       );
+      invalidateListingSettings();
 
       return res.status(200).json({
         success: true,

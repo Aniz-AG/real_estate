@@ -3,6 +3,8 @@ import { Property } from '@/models/propertyModel';
 import { User } from '@/models/userModel'; // Required for populate
 import { Builder } from '@/models/builderModel'; // Required for populate
 import { asyncHandler } from '@/lib/helpers';
+import { toPublicProperty } from '@/lib/publicProperty';
+import { getListingSettings } from '@/lib/listingSettings';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -31,6 +33,6 @@ const getProperty = asyncHandler(async (req, res) => {
     res.status(200).json({
         success: true,
         message: 'Property fetched successfully',
-        property,
+        property: toPublicProperty(property, await getListingSettings()),
     });
 });

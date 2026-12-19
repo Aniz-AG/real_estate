@@ -2,6 +2,8 @@ import { connectDB } from "@/lib/db";
 import { Property } from "@/models/propertyModel";
 import { Builder } from "@/models/builderModel";
 import { literalRegExp } from "@/lib/sanitize";
+import { toPublicProperties } from "@/lib/publicProperty";
+import { getListingSettings } from "@/lib/listingSettings";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -23,17 +25,20 @@ export default async function handler(req, res) {
       query["address.city"] = { $regex: literalRegExp(city, { exact: true }) };
     }
 
-    const projects = await Property.find(query)
-      .sort({ is_premium: -1, createdAt: -1 })
-      .skip(skip)
-      .limit(parsedLimit)
-      .select("-description -amenities")
-      .populate("uploaded_by", "username phone")
-      .populate("builder");
+    const [projects, listingSettings] = await Promise.all([
+      Property.find(query)
+        .sort({ is_premium: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(parsedLimit)
+        .select("-description -amenities")
+        .populate("uploaded_by", "username phone")
+        .populate("builder"),
+      getListingSettings(),
+    ]);
 
     res.status(200).json({
       success: true,
-      projects,
+      projects: toPublicProperties(projects, listingSettings),
       page: parsedPage,
       perPage: parsedLimit,
       count: projects.length,

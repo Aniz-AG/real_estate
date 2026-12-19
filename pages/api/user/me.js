@@ -1,6 +1,8 @@
 import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
 import { withAuth } from '@/lib/middleware';
+import { toPublicProperties } from '@/lib/publicProperty';
+import { getListingSettings } from '@/lib/listingSettings';
 
 async function handler(req, res) {
     if (req.method !== 'GET') {
@@ -19,10 +21,14 @@ async function handler(req, res) {
             });
         }
 
+        // Saved listings come back in full, so they get the public treatment too.
+        const body = user.toJSON();
+        body.likes = toPublicProperties(body.likes, await getListingSettings());
+
         return res.status(200).json({
             success: true,
             message: 'Profile fetched successfully',
-            user,
+            user: body,
         });
     } catch (error) {
         console.error('Error fetching profile:', error);

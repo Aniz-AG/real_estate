@@ -227,6 +227,7 @@ export default function EditProperty() {
     launch_date: "",
     price_text: "",
     rera_number: "",
+    show_rera: false,
     google_maps_link: "",
     contact_person_name: "",
 
@@ -288,7 +289,8 @@ export default function EditProperty() {
 
   const fetchProperty = async () => {
     try {
-      const res = await axios.get(`/api/property/${id}`);
+      // Admin read: the public API hides an unpublished RERA number.
+      const res = await axios.get(`/api/admin/properties?id=${id}`);
       const property = res.data.property;
 
       setFormData({
@@ -346,6 +348,7 @@ export default function EditProperty() {
         launch_date: property.launch_date || "",
         price_text: property.price_text || "",
         rera_number: property.rera_number || "",
+        show_rera: property.show_rera === true,
         google_maps_link: property.google_maps_link || "",
         contact_person_name: property.contact_person_name || "",
 
@@ -1497,6 +1500,21 @@ export default function EditProperty() {
                           placeholder="RERA registration number"
                           className="mt-1 rounded-lg"
                         />
+                        <div className="mt-2 flex items-center gap-2">
+                          <input
+                            id="show_rera"
+                            name="show_rera"
+                            type="checkbox"
+                            checked={formData.show_rera}
+                            onChange={handleChange}
+                            className="h-4 w-4"
+                          />
+                          <Label htmlFor="show_rera">Show RERA number on the website</Label>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Off by default. Shown only when a number is entered, and never while
+                          Settings hides RERA everywhere.
+                        </p>
                       </div>
                     </div>
 

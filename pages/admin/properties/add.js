@@ -247,6 +247,7 @@ export default function AddProperty() {
     launchDate: "",
     priceText: "",
     reraNumber: "",
+    showRera: false,
     googleMapsLink: "",
 
     // Contact Info
@@ -932,6 +933,23 @@ export default function AddProperty() {
                         onChange={handleInputChange}
                         placeholder="RERA registration number"
                       />
+                      <div className="mt-2 flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="showRera"
+                          name="showRera"
+                          checked={formData.showRera}
+                          onChange={handleInputChange}
+                          className="w-4 h-4"
+                        />
+                        <Label htmlFor="showRera" className="cursor-pointer">
+                          Show RERA number on the website
+                        </Label>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Off by default. Shown only when a number is entered, and never while
+                        Settings hides RERA everywhere.
+                      </p>
                     </div>
                   </div>
 

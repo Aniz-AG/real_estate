@@ -1,6 +1,6 @@
 # Revamp plan: six client features
 
-Branch: `revamp` (never merged into `main`). Status: **approved (decisions in §3 are locked in). Phases 0 and 6 are live; Phase 1 is built on `revamp-p1-schema`, its migration not yet run on production.**
+Branch: `revamp` (never merged into `main`). Status: **approved (decisions in §3 are locked in). Phases 0, 6 and 1 are live (backfill applied on production). Phase 2 is built on `revamp-p2-rera`, awaiting approval.**
 Date: 2026-12-19. Based on a read of the current `revamp` code and `docs/PROJECT_AUDIT.md`. Nothing in the application has been changed for this plan.
 
 ---
@@ -151,7 +151,7 @@ P7 AI concierge: after P3 (needs the country-scoped search library)
 ### Phase 2: RERA visibility controls (Feature 5)
 
 - **Create:** `lib/publicProperty.js` with `toPublicProperty(doc, settings)`. It removes `rera_number` unless `settings.rera_mode !== "hidden" && doc.show_rera`, and removes `is_sample` and other admin-only fields.
-- **Modify, server side.** Apply the serializer in every public route that returns property documents: `api/property/{search,featured,latest,projects,[id]}.js`, `api/property/agent/{[id],properties/[id]}.js`, `api/property/like/[...params].js`, `api/builders/[id].js`, `api/user/like/[pid]/[uid].js`, and `api/user/me.js` if it populates likes. The phase ends with a grep for `Property.find` / `findById` under `pages/api` (outside `admin`) to confirm none were missed.
+- **Modify, server side.** Apply the serializer in every public route that returns property documents: `api/property/{search,featured,latest,projects,[id]}.js`, `api/property/agent/{[id],properties/[id]}.js`, `api/property/like/[...params].js`, `api/builders/[id].js`, `api/user/like/[pid]/[uid].js`, and `api/user/me.js` if it populates likes. The phase ends with a grep for `Property.find` / `findById` under `pages/api` (outside `admin`) to confirm none were missed. *(Done: `agent/[id]`, `property/like` and `user/like` return no listing data, and `top-cities` returns only city counts, so they need no serializer. No page outside `pages/api` reads the database.)*
 - **Modify, admin:**
   - `api/admin/properties.js` and `api/property/create.js` accept `show_rera`.
   - `pages/admin/properties/add.js` and `edit/[id].js` get a "Show RERA number on the website" switch next to the RERA field.
@@ -161,7 +161,7 @@ P7 AI concierge: after P3 (needs the country-scoped search library)
 - **New packages and keys:** none.
 - **Verify:**
   - `curl /api/property/<id>` for a listing that has a RERA number but `show_rera=false`: the JSON contains no `rera_number`.
-  - Flip the toggle in admin: it appears on the detail page, card pill and JSON-LD.
+  - Flip the toggle in admin: it appears on the detail page and card pill. (The detail page's JSON-LD has never carried a RERA field, and Phase 2 leaves it that way.)
   - Set the global mode to "hidden": it disappears everywhere, even for `show_rera=true`.
   - Admin edit forms still show the stored number.
 

@@ -2,6 +2,8 @@ import { connectDB } from "@/lib/db";
 import { Builder } from "@/models/builderModel";
 import { Property } from "@/models/propertyModel";
 import { cached } from "@/lib/cache";
+import { toPublicProperties } from "@/lib/publicProperty";
+import { getListingSettings } from "@/lib/listingSettings";
 
 // Builder storefronts are read-heavy and change rarely (an admin edits a
 // builder or lists a new property occasionally), so a short server-side TTL
@@ -64,7 +66,13 @@ export default async function handler(req, res) {
       "Cache-Control",
       "public, s-maxage=60, stale-while-revalidate=300",
     );
-    res.status(200).json({ success: true, ...payload });
+    // The field list above already leaves RERA out; the serializer keeps it
+    // that way if the list ever grows.
+    res.status(200).json({
+      success: true,
+      ...payload,
+      properties: toPublicProperties(payload.properties, await getListingSettings()),
+    });
   } catch (error) {
     console.error("Error fetching builder storefront:", error);
     res.status(500).json({

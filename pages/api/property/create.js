@@ -4,6 +4,7 @@ import { Builder } from "@/models/builderModel";
 import { withAuth } from "@/lib/middleware";
 import { uploadToCloudinary } from "@/lib/helpers";
 import { cacheDeleteByPrefix } from "@/lib/cache";
+import { invalidateListingSettings } from "@/lib/listingSettings";
 import formidable from "formidable";
 import fs from "fs";
 
@@ -202,6 +203,7 @@ async function handler(req, res) {
       launch_date: getField("launchDate") || "",
       price_text: getField("priceText") || "",
       rera_number: getField("reraNumber") || "",
+      show_rera: getField("showRera") === "true",
       google_maps_link: getField("googleMapsLink") || "",
       brochure,
       contact_person_name: getField("contactPersonName") || "",
@@ -213,6 +215,7 @@ async function handler(req, res) {
     });
 
     if (builderId) cacheDeleteByPrefix(`builder:${builderId}:`);
+    invalidateListingSettings();
 
     res.status(201).json({
       success: true,

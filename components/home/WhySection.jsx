@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import { ArrowUpRight, BadgeCheck, MapPin, Newspaper, Ruler } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, MapPin, Newspaper, Phone, Ruler } from "lucide-react";
 import { Reveal, MaskLines, EASE } from "@/components/motion/Reveal";
 import { pluralize } from "@/lib/format";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -22,19 +22,30 @@ const NAV_HEIGHT = 64;
 const DECK_TOP = NAV_HEIGHT + 24; // where the first card sticks
 const DECK_STEP = 14; // each later card sticks a little lower, so the edges show
 
-function whyCards(topCities) {
+// The first card promises RERA numbers only while listings actually show
+// them (admin switches, Phase 2); otherwise it points to the desk instead.
+function whyCards(topCities, reraOnListings) {
   const cityNames = topCities.map((c) => c.city);
   const cityLine =
     cityNames.length > 1
       ? `${cityNames.slice(0, -1).join(", ")} and ${cityNames[cityNames.length - 1]}`
       : cityNames[0] || "major Indian cities";
   return [
-    {
-      tone: "bg-sand text-ink",
-      icon: BadgeCheck,
-      title: "RERA details, upfront",
-      body: "Where a project is registered, its RERA number sits on the listing — no chasing.",
-    },
+    reraOnListings
+      ? {
+          tone: "bg-sand text-ink",
+          icon: BadgeCheck,
+          title: "RERA details, upfront",
+          body: "Where a project is registered, its RERA number sits on the listing — no chasing.",
+        }
+      : {
+          tone: "bg-sand text-ink",
+          icon: Phone,
+          title: "One call away",
+          body: "Call our desk about any listing — no forms to fill first.",
+          href: "/contact",
+          cta: "Contact the desk",
+        },
     {
       tone: "bg-sky text-ink",
       icon: MapPin,
@@ -168,14 +179,14 @@ function FanCard({ progress, index, enabled, className, children }) {
   );
 }
 
-export default function WhySection({ topCities = [] }) {
+export default function WhySection({ topCities = [], reraOnListings = false }) {
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const isPhone = useMediaQuery("(max-width: 639px)");
   const isTablet = useMediaQuery("(min-width: 640px) and (max-width: 1023px)");
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
-  const cards = whyCards(topCities);
+  const cards = whyCards(topCities, reraOnListings);
 
   let body;
   if (isPhone && reduce) {

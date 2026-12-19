@@ -2,6 +2,8 @@ import { connectDB } from "@/lib/db";
 import { Property } from "@/models/propertyModel";
 import { Builder } from "@/models/builderModel";
 import { literalRegExp } from "@/lib/sanitize";
+import { toPublicProperties } from "@/lib/publicProperty";
+import { getListingSettings } from "@/lib/listingSettings";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -57,11 +59,13 @@ export default async function handler(req, res) {
       .populate("uploaded_by", "username phone")
       .populate("builder");
 
+    const listingSettings = await getListingSettings();
+
     res.status(200).json({
       success: true,
-      featuredProperties,
-      topProjects,
-      premiumProperties,
+      featuredProperties: toPublicProperties(featuredProperties, listingSettings),
+      topProjects: toPublicProperties(topProjects, listingSettings),
+      premiumProperties: toPublicProperties(premiumProperties, listingSettings),
       counts: {
         featured: featuredProperties.length,
         topProjects: topProjects.length,

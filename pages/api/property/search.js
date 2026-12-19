@@ -5,6 +5,8 @@ import { Builder } from "@/models/builderModel";
 import { asyncHandler, verifyToken } from "@/lib/helpers";
 import * as cookie from "cookie";
 import { asString, literalRegExp } from "@/lib/sanitize";
+import { toPublicProperties } from "@/lib/publicProperty";
+import { getListingSettings } from "@/lib/listingSettings";
 
 export default async function handler(req, res) {
   await connectDB();
@@ -344,7 +346,7 @@ const searchProperties = asyncHandler(async (req, res) => {
   recordSearchActivity().catch(() => {});
 
   // The total lets the UI say "Showing 13–24 of 48" and number its pages.
-  const [results, total] = await Promise.all([
+  const [results, total, listingSettings] = await Promise.all([
     Property.find(filter)
       .populate("uploaded_by", "username email photo city state")
       .populate("builder")
@@ -352,6 +354,7 @@ const searchProperties = asyncHandler(async (req, res) => {
       .skip(skip)
       .limit(perPage + 1), // Fetch one extra to determine hasMore
     Property.countDocuments(filter),
+    getListingSettings(),
   ]);
 
   const hasMore = results.length > perPage;
@@ -360,7 +363,7 @@ const searchProperties = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: "Properties fetched successfully",
-    properties,
+    properties: toPublicProperties(properties, listingSettings),
     count: properties.length,
     total,
     totalPages: Math.max(1, Math.ceil(total / perPage)),

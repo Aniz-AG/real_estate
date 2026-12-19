@@ -43,10 +43,13 @@ const COLUMNS = [
 const Footer = () => {
   const currentYear = new Date().getFullYear();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // Only claim RERA numbers are on listings while some listing shows one.
+  const [reraOnListings, setReraOnListings] = useState(false);
 
   useEffect(() => {
     fetchSiteSettings().then((data) => {
       if (!data) return;
+      setReraOnListings(data.rera_on_listings === true);
       const nonEmpty = Object.fromEntries(Object.entries(data).filter(([, v]) => v));
       setSettings((prev) => ({ ...prev, ...nonEmpty }));
     });
@@ -156,7 +159,7 @@ const Footer = () => {
 
         <div className="flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; {currentYear} VSK Estates — A Real Estate Hub. All rights reserved.</p>
-          <p>Where a project is RERA-registered, its number is shown on the listing.</p>
+          {reraOnListings && <p>RERA registration numbers are shown on listings where available.</p>}
         </div>
       </div>
     </footer>

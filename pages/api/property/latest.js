@@ -3,6 +3,8 @@ import { Property } from '@/models/propertyModel';
 import { User } from '@/models/userModel'; // Required for populate to work
 import { Builder } from '@/models/builderModel'; // Required for populate to work
 import { literalRegExp } from '@/lib/sanitize';
+import { toPublicProperties } from '@/lib/publicProperty';
+import { getListingSettings } from '@/lib/listingSettings';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -21,16 +23,19 @@ export default async function handler(req, res) {
             // Capped: an unbounded ?limit= would dump the whole collection.
             const parsedLimit = Math.min(Math.max(parseInt(limit) || 12, 1), 50);
 
-            const properties = await Property.find(filter)
-                .sort({ createdAt: -1 })
-                .limit(parsedLimit)
-                .populate('uploaded_by', 'username email photo city state')
-                .populate('builder');
+            const [properties, listingSettings] = await Promise.all([
+                Property.find(filter)
+                    .sort({ createdAt: -1 })
+                    .limit(parsedLimit)
+                    .populate('uploaded_by', 'username email photo city state')
+                    .populate('builder'),
+                getListingSettings(),
+            ]);
 
             return res.status(200).json({
                 success: true,
                 message: 'Latest properties fetched successfully',
-                properties,
+                properties: toPublicProperties(properties, listingSettings),
                 city: city || 'all',
             });
         } catch (error) {
