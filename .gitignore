@@ -9,6 +9,8 @@
 
 # testing
 /coverage
+/scripts/smoke-out/
+/scripts/migrations/out/
 
 # next.js
 /.next/
