@@ -74,6 +74,7 @@ export function ExploreOtherCities({
   intro,
   gridClassName = "grid gap-5 sm:grid-cols-2 lg:grid-cols-4",
   limit = 4,
+  mobileLimit, // phones (below 640px) show at most this many cards
   renderCard,
   className,
 }) {
@@ -142,8 +143,12 @@ export function ExploreOtherCities({
         >
           {loading
             ? Array.from({ length: Math.min(limit, 4) }).map((_, i) => <ListingCardSkeleton key={i} />)
-            : otherListings.map((property) => (
-                <motion.div key={property._id} variants={staggerChild}>
+            : otherListings.map((property, i) => (
+                <motion.div
+                  key={property._id}
+                  variants={staggerChild}
+                  className={cn(mobileLimit && i >= mobileLimit && "hidden sm:block")}
+                >
                   {renderCard ? renderCard(property) : <ListingCard property={property} />}
                 </motion.div>
               ))}

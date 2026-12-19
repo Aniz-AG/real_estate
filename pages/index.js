@@ -3,20 +3,13 @@ import { useDispatch, useSelector } from "react-redux";
 import Link from "next/link";
 import axios from "axios";
 import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
-  Building2,
-  Mail,
-  MapPin,
-  Newspaper,
-  Phone,
-  Ruler,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Building2, Mail, MapPin, Phone } from "lucide-react";
+import dynamic from "next/dynamic";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import HeroSearch from "@/components/home/HeroSearch";
+import WhySection from "@/components/home/WhySection";
 import { FeatureCard, ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Reveal, MaskLines, EASE, VIEWPORT, staggerParent, staggerChild } from "@/components/motion/Reveal";
 import { getLatestProperties, getPropertiesByCity } from "@/redux/slices/propertySlice";
@@ -27,22 +20,32 @@ import { displayPrice, pluralize, possessionLabel, propertyHeadline, propertyLoc
 import { fetchSiteSettings as getSiteSettings, OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
 import { cn } from "@/lib/utils";
 
+// Phones only, so its code isn't part of the desktop page load.
+const FeaturedCoverflow = dynamic(() => import("@/components/home/FeaturedCoverflow"), {
+  ssr: false,
+  loading: () => <div className="mx-auto mt-10 aspect-[4/5] w-[74%] max-w-[340px] animate-pulse rounded-tile bg-mist" />,
+});
+
 const HERO_TABS = [
   { key: "buy", label: "Buy" },
   { key: "new-projects", label: "New Projects" },
 ];
 
-// Matches Tailwind's lg breakpoint; used to switch scroll-driven effects off on touch layouts.
-function useIsDesktop() {
-  const [isDesktop, setIsDesktop] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const update = () => setIsDesktop(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return isDesktop;
+// Phones get the first few cards of a list and a clear button to the rest,
+// instead of a long single-column stack.
+const PHONE_CARD_LIMIT = 4;
+const phoneHidden = (index) => index >= PHONE_CARD_LIMIT && "hidden sm:block";
+
+function PhoneSeeAll({ href, children }) {
+  return (
+    <Link
+      href={href}
+      className="group mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-soft sm:hidden"
+    >
+      {children}
+      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+    </Link>
+  );
 }
 
 function SectionHeading({ eyebrow, title, aside, className }) {
@@ -75,6 +78,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
   const [showTopCities, setShowTopCities] = useState(true);
   const [office, setOffice] = useState(OFFICE_DEFAULTS);
   const [activeTab, setActiveTab] = useState("buy");
+  const isPhone = useMediaQuery("(max-width: 767px)");
 
   // Featured Properties from Database
   const [dbFeaturedProperties, setDbFeaturedProperties] = useState([]);
@@ -212,6 +216,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
           listings={cityList}
           others={allLatest}
           topCities={showTopCities ? topCities : []}
+          cityTotal={topCities.find((c) => c.city?.toLowerCase() === selectedCity.toLowerCase())?.count}
         />
       ) : (
         showTopCities &&
@@ -253,9 +258,11 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
             {featuredLoading ? (
               <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="aspect-[4/5] animate-pulse rounded-tile bg-mist" />
+                  <div key={i} className={cn("aspect-[4/5] animate-pulse rounded-tile bg-mist", i > 0 && "hidden sm:block")} />
                 ))}
               </div>
+            ) : isPhone && featuredProperties.length > 1 ? (
+              <FeaturedCoverflow properties={featuredProperties.slice(0, 8)} />
             ) : (
               <motion.div
                 className={cn(
@@ -297,11 +304,12 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
 
             <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {allLatest.slice(0, 8).map((property, idx) => (
-                <Reveal key={property._id} delay={(idx % 4) * 0.06}>
+                <Reveal key={property._id} delay={(idx % 4) * 0.06} className={cn(phoneHidden(idx))}>
                   <ListingCard property={property} />
                 </Reveal>
               ))}
             </div>
+            {allLatest.length > PHONE_CARD_LIMIT && <PhoneSeeAll href="/browse">Browse all listings</PhoneSeeAll>}
             {allLatest.length === 0 && (
               <div className="mt-12 rounded-panel border border-dashed border-line p-12 text-center text-ink-muted">
                 <Building2 className="mx-auto mb-3 h-8 w-8" />
@@ -475,7 +483,7 @@ function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListin
 const CITY_FETCH_LIMIT = 12;
 
 // City chips link to /browse?city=…, which records the pick as a manual choice.
-function CitySection({ city, loading, listings, others, topCities }) {
+function CitySection({ city, loading, listings, others, topCities, cityTotal }) {
   const hasListings = listings.length > 0;
   const countLabel =
     listings.length >= CITY_FETCH_LIMIT
@@ -515,11 +523,16 @@ function CitySection({ city, loading, listings, others, topCities }) {
             />
             <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {listings.slice(0, 8).map((property, idx) => (
-                <Reveal key={property._id} delay={(idx % 4) * 0.06}>
+                <Reveal key={property._id} delay={(idx % 4) * 0.06} className={cn(phoneHidden(idx))}>
                   <ListingCard property={property} />
                 </Reveal>
               ))}
             </div>
+            {listings.length > PHONE_CARD_LIMIT && (
+              <PhoneSeeAll href={`/browse?city=${encodeURIComponent(city)}`}>
+                {cityTotal > 0 ? `See all ${cityTotal} in ${city}` : `See all in ${city}`}
+              </PhoneSeeAll>
+            )}
           </>
         ) : (
           <CityEmptyState city={city} />
@@ -532,6 +545,7 @@ function CitySection({ city, loading, listings, others, topCities }) {
             excludeCities={[city]}
             listings={others}
             limit={hasListings ? 4 : 8}
+            mobileLimit={hasListings ? 2 : PHONE_CARD_LIMIT}
             title={hasListings ? "Explore other cities" : `Live now in other cities`}
             intro={
               hasListings
@@ -740,122 +754,6 @@ function EliteProjects({ projects, loading, scope }) {
             </ol>
           </div>
         )}
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------------ */
-/* Why VSK — scroll-driven fanned cards                                     */
-/* ------------------------------------------------------------------------ */
-
-const FAN = [
-  { rotate: -7, x: "54%", y: 30 },
-  { rotate: -2.5, x: "18%", y: 10 },
-  { rotate: 2.5, x: "-18%", y: 10 },
-  { rotate: 7, x: "-54%", y: 30 },
-];
-
-function FanCard({ progress, index, enabled, className, children }) {
-  const f = FAN[index];
-  // Cards start gathered in the middle, then spread into a row as the section scrolls in.
-  const x = useTransform(progress, [0, 1], [f.x, "0%"]);
-  const y = useTransform(progress, [0, 1], [f.y, 0]);
-  const rotate = useTransform(progress, [0, 1], [f.rotate, f.rotate / 3]);
-  return (
-    <motion.li style={enabled ? { x, y, rotate } : undefined} className={cn("will-change-transform", className)}>
-      {children}
-    </motion.li>
-  );
-}
-
-function WhySection({ topCities }) {
-  const ref = useRef(null);
-  const isDesktop = useIsDesktop();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
-  const cityNames = topCities.map((c) => c.city);
-  const cityLine =
-    cityNames.length > 1
-      ? `${cityNames.slice(0, -1).join(", ")} and ${cityNames[cityNames.length - 1]}`
-      : cityNames[0] || "major Indian cities";
-
-  const cards = [
-    {
-      tone: "bg-sand text-ink",
-      icon: BadgeCheck,
-      title: "RERA details, upfront",
-      body: "Where a project is registered, its RERA number sits on the listing — no chasing.",
-    },
-    {
-      tone: "bg-sky text-ink",
-      icon: MapPin,
-      title: cityNames.length ? `${pluralize(cityNames.length, "city", "cities")}, one desk` : "One desk",
-      body: `Listings across ${cityLine}, handled from our Jaipur office.`,
-    },
-    {
-      tone: "bg-terracotta-600 text-white",
-      icon: Ruler,
-      title: "Bigha to sq.ft in a tap",
-      body: "Convert Gaj, Bigha, Acre and more before you compare prices.",
-      href: "/area-converter",
-      cta: "Open converter",
-    },
-    {
-      tone: "bg-ink text-white",
-      icon: Newspaper,
-      title: "Read the market",
-      body: "Guides and notes on buying, pricing and paperwork.",
-      href: "/insights",
-      cta: "Real estate insights",
-    },
-  ];
-
-  return (
-    <section ref={ref} className="relative overflow-x-clip py-20 sm:py-28" aria-labelledby="why-heading">
-      <div className="container">
-        <div className="mx-auto max-w-3xl text-center">
-          <Reveal y={12}>
-            <p className="eyebrow justify-center">Why VSK Estates</p>
-          </Reveal>
-          <h2 id="why-heading" className="sr-only">Why VSK Estates</h2>
-          <MaskLines
-            as="p"
-            lines={["Property search,", "minus the guesswork."]}
-            className="mt-5 font-display text-[clamp(2rem,4.6vw,3.75rem)] font-light leading-[1] tracking-display text-ink"
-          />
-        </div>
-
-        <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {cards.map((card, i) => {
-            const Icon = card.icon;
-            const inner = (
-              <div className={cn("flex aspect-[4/5] flex-col justify-between rounded-tile p-6", card.tone)}>
-                <Icon className="h-6 w-6" aria-hidden />
-                <div>
-                  <p className="font-display text-2xl font-light leading-tight">{card.title}</p>
-                  <p className="mt-3 text-sm leading-relaxed opacity-80">{card.body}</p>
-                  {card.cta && (
-                    <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold">
-                      {card.cta}
-                      <ArrowUpRight className="h-4 w-4" />
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-            return (
-              <FanCard key={card.title} progress={scrollYProgress} index={i} enabled={isDesktop}>
-                {card.href ? (
-                  <Link href={card.href} className="block transition-transform duration-300 hover:-translate-y-1">
-                    {inner}
-                  </Link>
-                ) : (
-                  inner
-                )}
-              </FanCard>
-            );
-          })}
-        </ul>
       </div>
     </section>
   );
