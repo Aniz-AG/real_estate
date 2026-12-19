@@ -1,12 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Provider, useDispatch, useSelector } from 'react-redux';
 import { store } from '@/redux/store';
 import { Toaster } from 'react-hot-toast';
 import { getMyProfile } from '@/redux/slices/userSlice';
-import { setSelectedCity, INDIA_CITIES } from '@/redux/slices/propertySlice';
-import { canonicalCity, readStoredCity, rememberCity } from '@/lib/cityPreference';
+import { setSelectedCity, setSelectedCountry, setActiveCountries } from '@/redux/slices/propertySlice';
+import { canonicalCity, isKnownCity, readStoredCity, rememberCity, storeCity } from '@/lib/cityPreference';
+import { DEFAULT_COUNTRY, normalizeCountryCode } from '@/lib/countries';
+import {
+    bannerDismissed,
+    countryFromTimezone,
+    dismissBanner,
+    readCountryPreference,
+    saveCountryPreference,
+    switchCountry,
+} from '@/lib/countryPreference';
 import RouteProgressBar from '@/components/RouteProgressBar';
+import CountryBanner from '@/components/CountryBanner';
 import axios from 'axios';
 import { MotionConfig } from 'framer-motion';
 import { Archivo, Manrope } from 'next/font/google';
@@ -31,9 +41,84 @@ function AuthWrapper({ children }) {
     const router = useRouter();
     const [isCheckingAuth, setIsCheckingAuth] = useState(true);
     const { user } = useSelector((state) => state.user);
+    const { selectedCountry, countryReady, activeCountries } = useSelector((state) => state.property);
+    // A country detection suggests (banner), or null.
+    const [suggestedCountry, setSuggestedCountry] = useState(null);
+    const lastCountry = useRef(null);
     const isAuthGatedRoute = AUTH_GATED_ROUTE_PREFIXES.some(
         (prefix) => router.pathname === prefix || router.pathname.startsWith(`${prefix}/`),
     );
+
+    // The country being browsed, before anything country-scoped loads: a
+    // ?country= link (saved as a pick), else the saved cookie, else India.
+    // Re-read on every navigation so a ?country= link followed inside the
+    // site applies too.
+    useEffect(() => {
+        const fromUrl = normalizeCountryCode(new URLSearchParams(window.location.search).get('country'));
+        if (fromUrl) saveCountryPreference(fromUrl, 'manual');
+        const code = fromUrl || readCountryPreference().country || DEFAULT_COUNTRY;
+        // Moving between countries: show the city remembered for the new one.
+        if (lastCountry.current && lastCountry.current !== code) {
+            dispatch(setSelectedCity(readStoredCity(code).city));
+        }
+        lastCountry.current = code;
+        dispatch(setSelectedCountry(code));
+    }, [dispatch, router.asPath]);
+
+    // Which countries the site serves (the switcher shows when there are two).
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/countries')
+            .then((res) => res.json())
+            .then((data) => {
+                if (cancelled || !Array.isArray(data?.countries)) return;
+                dispatch(
+                    setActiveCountries(
+                        data.countries.map(({ code, name, short_name, timezones }) => ({ code, name, short_name, timezones })),
+                    ),
+                );
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [dispatch]);
+
+    // A signed-in account's country applies unless the visitor picked one by
+    // hand. It reloads once, so every section is fetched for that country.
+    useEffect(() => {
+        if (isCheckingAuth || !countryReady || activeCountries.length === 0) return;
+        const account = normalizeCountryCode(user?.country);
+        if (!account || !activeCountries.some((c) => c.code === account)) return;
+        if (readCountryPreference().source === 'manual') return;
+        const saved = saveCountryPreference(account, 'profile');
+        if (saved && account !== selectedCountry) window.location.reload();
+    }, [isCheckingAuth, countryReady, activeCountries, user?._id, user?.country, selectedCountry]);
+
+    // Signed out, no pick yet: if the visitor seems to be in another active
+    // country, offer it in a banner (never a redirect). The CDN's country
+    // header first, if the host sends one, then the browser's timezone.
+    useEffect(() => {
+        if (isCheckingAuth || !countryReady || activeCountries.length < 2) return;
+        if (user?._id || readCountryPreference().source === 'manual' || bannerDismissed()) return;
+        let cancelled = false;
+        (async () => {
+            let detected = null;
+            try {
+                const res = await fetch('/api/geo');
+                const data = await res.json();
+                detected = normalizeCountryCode(data?.country);
+            } catch {
+                // No header: fall through to the timezone.
+            }
+            if (!detected) detected = countryFromTimezone(activeCountries);
+            if (cancelled || !detected || detected === selectedCountry) return;
+            if (activeCountries.some((c) => c.code === detected)) setSuggestedCountry(detected);
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [isCheckingAuth, countryReady, activeCountries, user?._id, selectedCountry]);
 
     useEffect(() => {
         // Check if user is already logged in via cookies
@@ -52,17 +137,19 @@ function AuthWrapper({ children }) {
     }, [dispatch]);
 
     useEffect(() => {
-        if (isCheckingAuth) return;
+        if (isCheckingAuth || !countryReady) return;
         if (typeof window === 'undefined') return;
 
-        // Personalise for one city. Priority: a city the visitor picked by hand,
-        // then the signed-in account's city, then a saved detected city, then
-        // fresh detection from the browser's location.
-        const { city: storedCity, source } = readStoredCity();
-        const profileCity = canonicalCity(user?.city);
+        // Personalise for one city of the country being browsed. Priority: a
+        // city the visitor picked by hand, then the signed-in account's city
+        // (if the account is in this country), then a saved detected city,
+        // then fresh detection from the browser's location.
+        const { city: storedCity, source } = readStoredCity(selectedCountry);
+        const accountCountry = normalizeCountryCode(user?.country) || DEFAULT_COUNTRY;
+        const profileCity = accountCountry === selectedCountry ? canonicalCity(user?.city, selectedCountry) : '';
 
         if (profileCity && source !== 'manual') {
-            rememberCity(dispatch, profileCity, 'profile');
+            rememberCity(dispatch, profileCity, 'profile', selectedCountry);
             return;
         }
         if (storedCity) {
@@ -81,6 +168,10 @@ function AuthWrapper({ children }) {
                             `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
                         );
                         const data = await res.json();
+                        // Location in another active country: suggest it (signed out,
+                        // no pick yet) and keep the city for when they switch.
+                        const located = normalizeCountryCode(data?.address?.country_code) || selectedCountry;
+                        const elsewhere = located !== selectedCountry;
                         const detected =
                             data?.address?.city ||
                             data?.address?.town ||
@@ -90,12 +181,25 @@ function AuthWrapper({ children }) {
 
                         if (!detected) return;
 
-                        const match = INDIA_CITIES.find(
-                            (c) => c.name.toLowerCase() === detected.toLowerCase(),
-                        );
+                        if (elsewhere) {
+                            if (isKnownCity(detected, located) && !readStoredCity(located).city) {
+                                storeCity(detected, 'geo', located);
+                            }
+                            const pref = readCountryPreference();
+                            const active = store.getState().property.activeCountries;
+                            if (
+                                !store.getState().user.user?._id &&
+                                pref.source !== 'manual' &&
+                                !bannerDismissed() &&
+                                active.some((c) => c.code === located)
+                            ) {
+                                setSuggestedCountry(located);
+                            }
+                            return;
+                        }
                         // Don't overwrite a city picked while detection was running.
-                        if (match && !readStoredCity().city) {
-                            rememberCity(dispatch, match.name, 'geo');
+                        if (isKnownCity(detected, selectedCountry) && !readStoredCity(selectedCountry).city) {
+                            rememberCity(dispatch, detected, 'geo', selectedCountry);
                         }
                     } catch (error) {
                         // Detection is best-effort; the user can pick a city manually.
@@ -109,7 +213,26 @@ function AuthWrapper({ children }) {
         }
         // Keyed on the account's identity and city only, so unrelated profile
         // updates (likes, photo) don't re-run detection.
-    }, [dispatch, isCheckingAuth, user?._id, user?.city]);
+    }, [dispatch, isCheckingAuth, countryReady, selectedCountry, user?._id, user?.city, user?.country]);
+
+    const current = activeCountries.find((c) => c.code === selectedCountry);
+    const suggested = activeCountries.find((c) => c.code === suggestedCountry);
+    const banner =
+        suggested && current && suggestedCountry !== selectedCountry ? (
+            <CountryBanner
+                current={current}
+                suggested={suggested}
+                onSwitch={() => switchCountry(suggested.code)}
+                onStay={() => {
+                    saveCountryPreference(current.code, 'manual');
+                    setSuggestedCountry(null);
+                }}
+                onDismiss={() => {
+                    dismissBanner();
+                    setSuggestedCountry(null);
+                }}
+            />
+        ) : null;
 
     // Only block rendering on routes that make access-control decisions from
     // auth state (admin/profile) — everywhere else, render immediately so the
@@ -130,7 +253,12 @@ function AuthWrapper({ children }) {
         );
     }
 
-    return children;
+    return (
+        <>
+            {children}
+            {banner}
+        </>
+    );
 }
 
 function AppContent({ Component, pageProps }) {

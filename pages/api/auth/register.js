@@ -2,6 +2,7 @@ import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
 import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
 import { isPhone } from '@/lib/sanitize';
+import { DEFAULT_COUNTRY, normalizeCountryCode } from '@/lib/countries';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -16,6 +17,9 @@ const handler = async (req, res) => {
 const handleRegister = async (req, res) => {
     try {
         const { username, phone, city, state } = req.body || {};
+        // The market the account is for (the country being browsed when it
+        // signed up). Unknown or missing codes fall back to India.
+        const country = normalizeCountryCode(req.body?.country) || DEFAULT_COUNTRY;
 
         // Validation
         if (!username || !phone || !city || !state) {
@@ -57,6 +61,7 @@ const handleRegister = async (req, res) => {
             phone,
             city,
             state,
+            country,
         });
 
         // No session here: registration doesn't prove the caller owns the
@@ -71,6 +76,7 @@ const handleRegister = async (req, res) => {
                 photo: user.photo,
                 city: user.city,
                 state: user.state,
+                country: user.country,
                 role: user.role,
             },
         });

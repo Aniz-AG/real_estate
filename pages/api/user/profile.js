@@ -3,6 +3,7 @@ import { User } from '@/models/userModel';
 import { withAuth } from '@/lib/middleware';
 import { uploadToCloudinary, deleteFromCloudinary } from '@/lib/helpers';
 import formidable from 'formidable';
+import { normalizeCountryCode } from '@/lib/countries';
 
 export const config = {
     api: {
@@ -27,6 +28,8 @@ async function handler(req, res) {
         const username = fields.username?.[0];
         const city = fields.city?.[0];
         const state = fields.state?.[0];
+        // Optional; an unknown code is ignored rather than stored.
+        const country = normalizeCountryCode(fields.country?.[0]);
 
         // Validate required fields
         if (!username || !city || !state) {
@@ -70,6 +73,7 @@ async function handler(req, res) {
         user.username = username;
         user.city = city;
         user.state = state;
+        if (country) user.country = country;
 
         // Handle optional photo upload
         const photoFile = files.file?.[0];

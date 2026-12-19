@@ -539,14 +539,19 @@ function QuickView({ property, onOpenChange, isAuthenticated, onContactClick, is
 export default function BrowseProperty() {
   const router = useRouter();
   const dispatch = useDispatch();
-  // ?country= scopes the search, budgets and cities (Phase 4 adds the
-  // country cookie and switcher). Listings still format in their own country.
+  // ?country= scopes the search, budgets and cities; without it, the country
+  // being browsed (cookie, read by _app). Listings still format in their own
+  // country.
+  const { properties, loading, selectedCity, hasMore, total, selectedCountry, countryReady } = useSelector(
+    (state) => state.property,
+  );
   const urlCountry = normalizeCountryCode(router.query.country);
-  const country = urlCountry || DEFAULT_COUNTRY;
+  const country = urlCountry || (countryReady ? selectedCountry : DEFAULT_COUNTRY);
   const countryInfo = resolveCountry(country);
   const budgetOptions = budgetOptionsFor(country);
   const countryCities = citiesFor(country);
-  const { properties, loading, selectedCity, hasMore, total } = useSelector((state) => state.property);
+  // ?locality= (a UAE community such as Dubai Marina) narrows one city.
+  const [locality, setLocality] = useState(null); // { name, city }
   const { isAuthenticated, user } = useSelector((state) => state.user);
   const [likedIds, setLikedIds] = useState(new Set());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -647,15 +652,16 @@ export default function BrowseProperty() {
   // City counts for the "Explore other cities" chips.
   // Of the country being browsed.
   useEffect(() => {
+    if (!urlCountry && !countryReady) return;
     let cancelled = false;
-    fetch(urlCountry ? `/api/property/top-cities?country=${urlCountry}` : "/api/property/top-cities")
+    fetch(`/api/property/top-cities?country=${country}`)
       .then((res) => res.json())
       .then((data) => !cancelled && setTopCities(data?.cities || []))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [urlCountry]);
+  }, [country, urlCountry, countryReady]);
 
   useEffect(() => {
     if (user?.likes?.length) {
@@ -719,7 +725,8 @@ export default function BrowseProperty() {
 
   // Initialize filters from URL on first load
   useEffect(() => {
-    if (!router.isReady) return;
+    // Wait for the country too, so the first search is for the right one.
+    if (!router.isReady || !countryReady) return;
     const { page: pageParam, ...query } = router.query;
     const urlPage = Math.max(1, parseInt(pageParam, 10) || 1);
 
@@ -777,6 +784,8 @@ export default function BrowseProperty() {
     if (cityListFromQuery.join(",") !== prevCitiesRef.current.join(",")) skipCitiesSearch.current = true;
     pendingUrlFilters.current = newFilters;
     setFilters((prev) => ({ ...prev, ...newFilters }));
+    const localityName = typeof query.locality === "string" ? query.locality.trim() : "";
+    setLocality(localityName && cityListFromQuery.length === 1 ? { name: localityName, city: cityListFromQuery[0] } : null);
 
     // A city in the URL is an explicit choice: persist it, so the app-level
     // restore of a saved or account city can't override the link that was opened.
@@ -791,7 +800,7 @@ export default function BrowseProperty() {
       shouldSearchOnFilterChange.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
-  }, [router.isReady, router.query]);
+  }, [router.isReady, router.query, countryReady]);
 
   // Trigger search after filters are applied from URL or when filters change
   useEffect(() => {
@@ -917,6 +926,16 @@ export default function BrowseProperty() {
   const normalizeCity = (value) => (value || "").toString().trim().toLowerCase();
   const effectiveCities = filters.cities;
   const displayCity = effectiveCities.length > 1 ? "Multiple Cities" : effectiveCities[0] || countryInfo.short_name;
+  // The community applies only while its own city is the one selected.
+  const activeLocality =
+    locality && effectiveCities.length === 1 && normalizeCity(effectiveCities[0]) === normalizeCity(locality.city)
+      ? locality.name
+      : "";
+  const displayPlace = activeLocality ? `${activeLocality}, ${displayCity}` : displayCity;
+  const clearLocality = () => {
+    const { locality: _drop, page: _page, ...rest } = router.query;
+    router.push({ pathname: "/browse", query: rest });
+  };
   const matchesCity = (property) => {
     if (effectiveCities.length === 0) return true;
     const propCity = normalizeCity(property?.address?.city);
@@ -939,7 +958,7 @@ export default function BrowseProperty() {
       const res = await fetch("/api/property/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...searchFilters, city: "", page: 1, limit: 24 }),
+        body: JSON.stringify({ ...searchFilters, city: "", locality: "", page: 1, limit: 24 }),
       });
       const data = await res.json();
       if (reqId !== exploreReq.current) return;
@@ -961,7 +980,10 @@ export default function BrowseProperty() {
       />
     );
 
-  const pickCity = (city) => router.push({ pathname: "/browse", query: { ...router.query, city } });
+  const pickCity = (city) => {
+    const { locality: _drop, page: _page, ...rest } = router.query;
+    router.push({ pathname: "/browse", query: { ...rest, city } });
+  };
 
   // `fromPager`: the visitor picked a page, so add a history entry (Back
   // returns to the previous page) and bring the results into view.
@@ -993,9 +1015,10 @@ export default function BrowseProperty() {
       sort_by: sortBy,
       page: nextPage,
       limit: pageSize,
-      // Only when the URL names one, so the server's own default (and, from
-      // Phase 4, the country cookie) applies otherwise.
-      ...(urlCountry && { country: urlCountry }),
+      // Always the country being browsed, so the search never depends on
+      // the cookie having been written yet.
+      country,
+      ...(activeLocality && { locality: activeLocality }),
     };
     dispatch(searchProperties(searchFilters));
     if (nextPage === 1) fetchOtherCities(searchFilters);
@@ -1493,8 +1516,8 @@ export default function BrowseProperty() {
   return (
     <Layout>
       <SeoHead
-        title={`Properties for ${usageWord} in ${displayCity}`}
-        description={`Find ${headlineCount}${countIsOpenEnded ? "+" : ""} properties for ${usageWord.toLowerCase()} in ${displayCity}.`}
+        title={`Properties for ${usageWord} in ${displayPlace}`}
+        description={`Find ${headlineCount}${countIsOpenEnded ? "+" : ""} properties for ${usageWord.toLowerCase()} in ${displayPlace}.`}
       />
 
       {/* Editorial header */}
@@ -1507,7 +1530,13 @@ export default function BrowseProperty() {
             <span aria-hidden>/</span>
             <span>Properties</span>
             <span aria-hidden>/</span>
-            <span className="text-ink">{displayCity}</span>
+            <span className={activeLocality ? undefined : "text-ink"}>{displayCity}</span>
+            {activeLocality && (
+              <>
+                <span aria-hidden>/</span>
+                <span className="text-ink">{activeLocality}</span>
+              </>
+            )}
           </nav>
           <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <motion.h1
@@ -1518,7 +1547,7 @@ export default function BrowseProperty() {
             >
               Properties for {usageWord.toLowerCase()}
               <br />
-              <span className="text-ink-muted">in {displayCity}</span>
+              <span className="text-ink-muted">in {displayPlace}</span>
             </motion.h1>
             <div className="flex items-end gap-3" aria-live="polite">
               <span className="font-display text-6xl font-light leading-none text-ink tabular-nums sm:text-7xl">
@@ -1532,6 +1561,18 @@ export default function BrowseProperty() {
               <span className="pb-2 text-sm text-ink-muted">{loading || !hasSearched ? "Searching…" : countLabel.replace(/^\S+\s/, "").toLowerCase()}</span>
             </div>
           </div>
+          {activeLocality && (
+            <button
+              type="button"
+              onClick={clearLocality}
+              className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-white px-4 text-sm text-ink transition-colors hover:border-ink"
+            >
+              <span className="text-ink-muted">Community:</span>
+              <span className="font-semibold">{activeLocality}</span>
+              <X className="h-4 w-4 text-ink-muted" aria-hidden />
+              <span className="sr-only">— show all of {displayCity}</span>
+            </button>
+          )}
         </div>
       </section>
 

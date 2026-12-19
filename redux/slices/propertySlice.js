@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { INDIA_CITIES } from '@/lib/indiaCities';
+import { DEFAULT_COUNTRY } from '@/lib/countries';
 import axios from 'axios';
 
 const API_URL = '/api/property';
@@ -37,9 +38,10 @@ export { INDIA_CITIES };
 // Get latest properties
 export const getLatestProperties = createAsyncThunk(
     'property/getLatest',
-    async (_, { rejectWithValue }) => {
+    async (_, { rejectWithValue, getState }) => {
         try {
-            const { data } = await axios.get(`${API_URL}/latest`);
+            const country = getState().property.selectedCountry;
+            const { data } = await axios.get(`${API_URL}/latest`, { params: { country } });
             return data.properties;
         } catch (error) {
             return rejectWithValue(error.response?.data?.message || 'Failed to fetch properties');
@@ -50,9 +52,11 @@ export const getLatestProperties = createAsyncThunk(
 // Get properties by city
 export const getPropertiesByCity = createAsyncThunk(
     'property/getByCity',
-    async (city, { rejectWithValue }) => {
+    async (city, { rejectWithValue, getState }) => {
         try {
-            const { data } = await axios.get(`${API_URL}/latest?city=${encodeURIComponent(city)}`);
+            // The country being browsed: a city name alone can exist in two countries.
+            const country = getState().property.selectedCountry;
+            const { data } = await axios.get(`${API_URL}/latest`, { params: { city, country } });
             return { city, properties: data.properties || [] };
         } catch (error) {
             return rejectWithValue(error.response?.data?.message || 'Failed to fetch properties');
@@ -92,6 +96,12 @@ const propertySlice = createSlice({
         properties: [],
         cityProperties: [],
         selectedCity: '', // '' = no city chosen/detected yet
+        // The country being browsed (lib/countryPreference.js). Until _app has
+        // read the cookie, countryReady is false and country-scoped pages wait.
+        selectedCountry: DEFAULT_COUNTRY,
+        countryReady: false,
+        // Active countries from /api/countries; the switcher shows when > 1.
+        activeCountries: [],
         currentProperty: null,
         loading: false,
         cityLoading: false,
@@ -107,6 +117,13 @@ const propertySlice = createSlice({
         },
         setSelectedCity: (state, action) => {
             state.selectedCity = action.payload;
+        },
+        setSelectedCountry: (state, action) => {
+            state.selectedCountry = action.payload;
+            state.countryReady = true;
+        },
+        setActiveCountries: (state, action) => {
+            state.activeCountries = action.payload;
         },
     },
     extraReducers: (builder) => {
@@ -167,5 +184,5 @@ const propertySlice = createSlice({
     },
 });
 
-export const { clearCurrentProperty, setSelectedCity } = propertySlice.actions;
+export const { clearCurrentProperty, setSelectedCity, setSelectedCountry, setActiveCountries } = propertySlice.actions;
 export default propertySlice.reducer;

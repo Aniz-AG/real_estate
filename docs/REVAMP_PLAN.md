@@ -211,6 +211,15 @@ P7 AI concierge: after P3 (needs the country-scoped search library)
   - A signed-in user with `country: "AE"` lands on the UAE view.
   - The switcher works with a keyboard and has 44 px touch targets.
   - Smoke screenshots at all four widths.
+- **As built (notes):**
+  - Cookies `vsk_country` + `vsk_country_src` (`manual` or `profile`); detection never writes them. `?country=` on any URL is saved as a manual pick by `_app.js` and read by the home page's `getServerSideProps`, so no `middleware.js` was needed.
+  - CDN header: `/api/geo` returns a country only if a known header (`cf-ipcountry`, `x-hcdn-country`, …) arrives, and never echoes headers. If it returns `null` on production, `hcdn` sends none and the timezone decides.
+  - Pages wait for `countryReady` in Redux before country-scoped fetches; thunks and the search send `country` explicitly instead of relying on the cookie.
+  - Switching reloads the page (on `/browse` it drops city, locality, budget and page). An account country applies once per sign-in, unless the visitor picked by hand.
+  - UAE cities are the emirate cities (Dubai, Abu Dhabi, Sharjah, …). Communities (Dubai Marina, Downtown Dubai, Saadiyat Island, …) are a city plus `address.locality`: the picker links to `/browse?city=Dubai&locality=Dubai%20Marina`, and browse shows a removable "Community" chip.
+  - The pill sits in the bar at 768–1023 px and from 1280 px; between 1024 and 1279 px there's no room, so it moves to the top of the city panel.
+  - The register phone stays Indian until 4b; UAE sign-ups see a note saying so. Profile editing gains a Country field.
+  - `COUNTRY_DEFAULTS.AE.is_active` is now `true`, but the production `countries` document wins, so the UAE goes live only when that document is switched on.
 
 ### Phase 5: Admin per country and hero background video (Feature 4)
 

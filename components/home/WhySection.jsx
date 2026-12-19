@@ -24,12 +24,14 @@ const DECK_STEP = 14; // each later card sticks a little lower, so the edges sho
 
 // The first card promises RERA numbers only while listings actually show
 // them (admin switches, Phase 2); otherwise it points to the desk instead.
-function whyCards(topCities, reraOnListings) {
+// The area card speaks the country's units: Bigha and Gaj mean nothing in Dubai.
+function whyCards(topCities, reraOnListings, country) {
+  const uae = country === "AE";
   const cityNames = topCities.map((c) => c.city);
   const cityLine =
     cityNames.length > 1
       ? `${cityNames.slice(0, -1).join(", ")} and ${cityNames[cityNames.length - 1]}`
-      : cityNames[0] || "major Indian cities";
+      : cityNames[0] || (uae ? "the UAE" : "major Indian cities");
   return [
     reraOnListings
       ? {
@@ -55,8 +57,10 @@ function whyCards(topCities, reraOnListings) {
     {
       tone: "bg-terracotta-600 text-white",
       icon: Ruler,
-      title: "Bigha to sq.ft in a tap",
-      body: "Convert Gaj, Bigha, Acre and more before you compare prices.",
+      title: uae ? "sq.ft to sq.m in a tap" : "Bigha to sq.ft in a tap",
+      body: uae
+        ? "Convert sq.ft, sq.m and more before you compare prices."
+        : "Convert Gaj, Bigha, Acre and more before you compare prices.",
       href: "/area-converter",
       cta: "Open converter",
     },
@@ -179,14 +183,14 @@ function FanCard({ progress, index, enabled, className, children }) {
   );
 }
 
-export default function WhySection({ topCities = [], reraOnListings = false }) {
+export default function WhySection({ topCities = [], reraOnListings = false, country = "IN" }) {
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const isPhone = useMediaQuery("(max-width: 639px)");
   const isTablet = useMediaQuery("(min-width: 640px) and (max-width: 1023px)");
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
-  const cards = whyCards(topCities, reraOnListings);
+  const cards = whyCards(topCities, reraOnListings, country);
 
   let body;
   if (isPhone && reduce) {

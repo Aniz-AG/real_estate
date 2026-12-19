@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import { useSelector } from "react-redux";
 import { motion } from "framer-motion";
 import { ArrowRightLeft } from "lucide-react";
 import Layout from "@/components/Layout";
@@ -18,9 +19,12 @@ const fieldClass =
 const unitLabel = (value) => ALL_UNITS.find((u) => u.value === value)?.label || value;
 
 export default function AreaConverter() {
-  // ?country= picks the default units (Phase 4 adds the country cookie).
+  // Default units follow ?country=, else the country being browsed.
   const router = useRouter();
-  const units = areaDefaults(normalizeCountryCode(router.query.country));
+  const { selectedCountry, countryReady } = useSelector((state) => state.property);
+  const country = normalizeCountryCode(router.query.country) || (countryReady ? selectedCountry : null);
+  const uae = country === "AE";
+  const units = areaDefaults(country);
   const formatValue = (value, maxDigits) => formatAreaValue(value, maxDigits, units.locale);
   // Quick references; clicking one loads "1 <unit>" into the converter.
   const POPULAR = units.popular;
@@ -29,7 +33,8 @@ export default function AreaConverter() {
   const [toUnit, setToUnit] = useState(units.to);
   const [inputValue, setInputValue] = useState("1000");
 
-  // The query is only known after hydration: apply its default "to" unit then.
+  // The query and the country are only known after hydration: apply the
+  // default "to" unit then.
   useEffect(() => {
     if (router.isReady) setToUnit(units.to);
   }, [router.isReady, units.to]);
@@ -75,11 +80,13 @@ export default function AreaConverter() {
             transition={{ duration: 0.6, ease: EASE }}
             className="mt-4 max-w-4xl font-display text-[clamp(2.5rem,6vw,4.75rem)] font-light leading-[0.95] tracking-display text-ink"
           >
-            Gaj, bigha or acre? <span className="text-terracotta-600">Convert in one step.</span>
+            {uae ? "Square feet or metres?" : "Gaj, bigha or acre?"}{" "}
+            <span className="text-terracotta-600">Convert in one step.</span>
           </motion.h1>
           <p className="mt-6 max-w-xl text-ink-muted">
-            Convert land and property measurements across {ALL_UNITS.length} standard and regional Indian units, for
-            buyers, sellers and agents.
+            {uae
+              ? `Convert property measurements between sq.ft, sq.m and ${ALL_UNITS.length - 2} other units, for buyers, sellers and agents.`
+              : `Convert land and property measurements across ${ALL_UNITS.length} standard and regional Indian units, for buyers, sellers and agents.`}
           </p>
         </div>
       </section>

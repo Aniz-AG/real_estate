@@ -7,8 +7,8 @@ import AuthShell, { authButtonClass, authInputClass } from '@/components/auth/Au
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { registerUser } from '@/redux/slices/userSlice';
-import { INDIA_CITIES } from '@/redux/slices/propertySlice';
-import { getStateForCity } from '@/lib/indiaCities';
+import { citiesFor } from '@/lib/countryCities';
+import { resolveCountry } from '@/lib/countries';
 import { User, Phone, MapPin, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -35,7 +35,11 @@ export default function Register() {
         }
     }, [isAuthenticated, router]);
 
-    const { selectedCity } = useSelector((state) => state.property);
+    // The account is for the country being browsed; its cities fill the list.
+    const { selectedCity, selectedCountry } = useSelector((state) => state.property);
+    const countryInfo = resolveCountry(selectedCountry);
+    const cities = citiesFor(selectedCountry);
+    const getStateForCity = (name) => cities.find((c) => c.name === name)?.state || '';
     const [formData, setFormData] = useState({
         username: '',
         phone: '',
@@ -51,7 +55,8 @@ export default function Register() {
         const state = getStateForCity(selectedCity);
         if (!state) return; // not one of the dropdown's cities
         setFormData((prev) => (prev.city === selectedCity ? prev : { ...prev, city: selectedCity, state }));
-    }, [selectedCity, cityTouched]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- getStateForCity follows selectedCountry
+    }, [selectedCity, selectedCountry, cityTouched]);
 
     // Don't render if authenticated
     if (isAuthenticated) {
@@ -61,7 +66,7 @@ export default function Register() {
     const handleChange = (e) => {
         const { name, value } = e.target;
         if (name === 'city') {
-            // City is a fixed dropdown of known Indian cities, so the state
+            // City is a fixed dropdown of the country's known cities, so the state
             // can always be derived automatically instead of typed manually.
             setCityTouched(true);
             setFormData((prev) => ({ ...prev, city: value, state: getStateForCity(value) || prev.state }));
@@ -81,7 +86,7 @@ export default function Register() {
         }
 
         try {
-            await dispatch(registerUser(formData)).unwrap();
+            await dispatch(registerUser({ ...formData, country: countryInfo.code })).unwrap();
             toast.success('Registration successful! Please login.');
             router.push('/login');
         } catch (error) {
@@ -145,6 +150,11 @@ export default function Register() {
                                 required
                             />
                         </div>
+                        {countryInfo.code !== 'IN' && (
+                            <p className="text-xs text-ink-muted">
+                                Sign-up needs an Indian mobile number for now. You can browse and send enquiries without an account.
+                            </p>
+                        )}
                     </div>
 
                     <div className="grid gap-5 sm:grid-cols-2">
@@ -160,7 +170,7 @@ export default function Register() {
                                     className="h-12 w-full appearance-none rounded-xl border border-line bg-white pl-11 pr-3 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
                                 >
                                     <option value="" disabled>Select your city</option>
-                                    {INDIA_CITIES.map((city) => (
+                                    {cities.map((city) => (
                                         <option key={city.name} value={city.name}>
                                             {city.name}
                                         </option>
@@ -170,7 +180,7 @@ export default function Register() {
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="state">State</Label>
+                            <Label htmlFor="state">{countryInfo.region_label}</Label>
                             <Input
                                 id="state"
                                 name="state"

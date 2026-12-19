@@ -10,7 +10,8 @@ import { Loader2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
 import { compressImage } from '@/lib/imageCompression';
-import { INDIA_CITIES, getStateForCity } from '@/lib/indiaCities';
+import { citiesFor } from '@/lib/countryCities';
+import { COUNTRY_DEFAULTS, DEFAULT_COUNTRY, normalizeCountryCode, resolveCountry } from '@/lib/countries';
 
 const profileSchema = z.object({
     username: z.string().min(2, 'Username must be at least 2 characters').max(50, 'Username is too long'),
@@ -21,6 +22,10 @@ const profileSchema = z.object({
 export default function EditProfileModal({ isOpen, onClose }) {
     const dispatch = useDispatch();
     const { user, loading } = useSelector((state) => state.user);
+    const { activeCountries } = useSelector((state) => state.property);
+    // The countries an account can belong to: the active ones (India alone if
+    // the list hasn't loaded).
+    const countryOptions = activeCountries.length ? activeCountries : [COUNTRY_DEFAULTS[DEFAULT_COUNTRY]];
     const [previewUrl, setPreviewUrl] = useState(null);
     const [selectedFile, setSelectedFile] = useState(null);
     const [formData, setFormData] = useState({
@@ -29,7 +34,12 @@ export default function EditProfileModal({ isOpen, onClose }) {
         phone: '',
         city: '',
         state: '',
+        country: DEFAULT_COUNTRY,
     });
+    const countryInfo = resolveCountry(formData.country);
+    const cities = citiesFor(formData.country);
+    const getStateForCity = (name) =>
+        cities.find((c) => c.name.toLowerCase() === String(name).trim().toLowerCase())?.state || '';
 
     useEffect(() => {
         if (user) {
@@ -39,6 +49,7 @@ export default function EditProfileModal({ isOpen, onClose }) {
                 phone: user.phone || '',
                 city: user.city || '',
                 state: user.state || '',
+                country: normalizeCountryCode(user.country) || DEFAULT_COUNTRY,
             });
             setPreviewUrl(user.photo?.url || null);
             setSelectedFile(null);
@@ -47,6 +58,11 @@ export default function EditProfileModal({ isOpen, onClose }) {
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'country') {
+            // A city of the old country makes no sense in the new one.
+            setFormData((prev) => (prev.country === value ? prev : { ...prev, country: value, city: '', state: '' }));
+            return;
+        }
         if (name === 'city') {
             const matchedState = getStateForCity(value);
             setFormData((prev) => ({
@@ -98,6 +114,7 @@ export default function EditProfileModal({ isOpen, onClose }) {
             data.append('username', formData.username);
             data.append('city', formData.city);
             data.append('state', formData.state);
+            data.append('country', formData.country);
 
             // Only append file if a new one was selected
             if (selectedFile) {
@@ -196,25 +213,43 @@ export default function EditProfileModal({ isOpen, onClose }) {
                                 To change phone, contact support.
                             </p>
                         </div>
+                        {countryOptions.length > 1 && (
+                            <div>
+                                <Label htmlFor="country">Country</Label>
+                                <select
+                                    id="country"
+                                    name="country"
+                                    value={formData.country}
+                                    onChange={handleInputChange}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    {countryOptions.map((c) => (
+                                        <option key={c.code} value={c.code}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
                         <div>
                             <Label htmlFor="city">City *</Label>
                             <Input
                                 id="city"
                                 name="city"
-                                list="india-cities-datalist"
+                                list="profile-cities-datalist"
                                 value={formData.city}
                                 onChange={handleInputChange}
                                 placeholder="Enter city"
                                 required
                             />
-                            <datalist id="india-cities-datalist">
-                                {INDIA_CITIES.map((c) => (
+                            <datalist id="profile-cities-datalist">
+                                {cities.map((c) => (
                                     <option key={c.name} value={c.name} />
                                 ))}
                             </datalist>
                         </div>
                         <div>
-                            <Label htmlFor="state">State *</Label>
+                            <Label htmlFor="state">{countryInfo.region_label} *</Label>
                             <Input
                                 id="state"
                                 name="state"

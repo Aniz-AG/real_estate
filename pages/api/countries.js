@@ -22,6 +22,7 @@ const PUBLIC_FIELDS = [
   "region_label",
   "regulatory",
   "cities",
+  "timezones",
   "hero",
 ];
 

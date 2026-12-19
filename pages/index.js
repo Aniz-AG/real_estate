@@ -19,6 +19,8 @@ import { optimizeImage } from "@/lib/images";
 import { displayPrice, pluralize, possessionLabel, propertyHeadline, propertyLocation } from "@/lib/format";
 import { fetchSiteSettings as getSiteSettings, OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
 import { cn } from "@/lib/utils";
+import { DEFAULT_COUNTRY, normalizeCountryCode } from "@/lib/countries";
+import { COUNTRY_COOKIE } from "@/lib/countryPreference";
 
 // Phones only, so its code isn't part of the desktop page load.
 const FeaturedCoverflow = dynamic(() => import("@/components/home/FeaturedCoverflow"), {
@@ -68,9 +70,14 @@ function SectionHeading({ eyebrow, title, aside, className }) {
 }
 
 
-export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false }) {
+export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false, ssrCountry = DEFAULT_COUNTRY }) {
   const dispatch = useDispatch();
-  const { properties, cityProperties, cityLoading, selectedCity } = useSelector((state) => state.property);
+  const { properties, cityProperties, cityLoading, selectedCity, selectedCountry, countryReady } = useSelector(
+    (state) => state.property,
+  );
+  // The server rendered for ssrCountry (cookie or ?country=); the browser
+  // agrees once _app has read the same cookie.
+  const country = countryReady ? selectedCountry : ssrCountry;
   const [ssrProperties] = useState(latestProperties);
   const [topCities, setTopCities] = useState(initialTopCities);
   const [builders, setBuilders] = useState([]);
@@ -101,14 +108,16 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
   }, [dispatch, properties?.length, initialTopCities.length, ssrProperties.length]);
 
   // Re-scope listings when the city changes. No city → "All cities".
+  // Waits for the country, so nothing is fetched for the wrong one.
   useEffect(() => {
+    if (!countryReady) return;
     if (selectedCity) {
       dispatch(getPropertiesByCity(selectedCity)).finally(() => setCityFetchedFor(selectedCity));
     }
     fetchFeaturedProperties(selectedCity);
     fetchBuilders(selectedCity);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCity, dispatch]);
+  }, [selectedCity, selectedCountry, countryReady, dispatch]);
 
   const fetchFeaturedProperties = async (city) => {
     const reqId = ++featuredReq.current;
@@ -117,13 +126,15 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
       !(d?.featuredProperties?.length || d?.topProjects?.length || d?.premiumProperties?.length);
     try {
       let scope = city || null;
-      let { data } = await axios.get(
-        city ? `/api/property/featured?city=${encodeURIComponent(city)}&limit=10` : `/api/property/featured?limit=10`,
-      );
+      let { data } = await axios.get("/api/property/featured", {
+        params: city ? { city, limit: 10, country: selectedCountry } : { limit: 10, country: selectedCountry },
+      });
       // Thin city (fewer than 3 featured): keep the city's picks first, then top up
       // from all cities so the section never looks abandoned.
       if (city && (data?.featuredProperties?.length || 0) < 3) {
-        const { data: all } = await axios.get(`/api/property/featured?limit=10`);
+        const { data: all } = await axios.get("/api/property/featured", {
+          params: { limit: 10, country: selectedCountry },
+        });
         const merge = (a = [], b = []) => {
           const ids = new Set(a.map((p) => p._id));
           return [...a, ...b.filter((p) => !ids.has(p._id))];
@@ -149,7 +160,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
 
   const fetchTopCities = async () => {
     try {
-      const { data } = await axios.get("/api/property/top-cities");
+      const { data } = await axios.get("/api/property/top-cities", { params: { country } });
       setTopCities(data.cities);
     } catch (error) {
       console.error("Failed to fetch cities");
@@ -158,7 +169,9 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
 
   const fetchBuilders = async (city) => {
     try {
-      const { data } = await axios.get("/api/builders", { params: city ? { city } : {} });
+      const { data } = await axios.get("/api/builders", {
+        params: city ? { city, country: selectedCountry } : { country: selectedCountry },
+      });
       if (data.success) {
         setBuilders(data.builders || []);
         setBuildersScopedToCity(Boolean(data.scoped));
@@ -207,6 +220,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
         totalListings={totalListings}
         cityCount={topCities.length}
         reraOnListings={reraOnListings}
+        country={country}
       />
 
       {/* Personalised: the visitor's city first, then the rest of the country. */}
@@ -325,7 +339,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
         <EliteProjects projects={eliteProjects} loading={featuredLoading} scope={featuredScope} />
       )}
 
-      <WhySection topCities={topCities} reraOnListings={reraOnListings} />
+      <WhySection topCities={topCities} reraOnListings={reraOnListings} country={country} />
 
       {builders.length > 0 && (
         <BuildersMarquee builders={builders} scopedCity={buildersScopedToCity ? selectedCity : null} />
@@ -340,7 +354,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
 /* Hero                                                                      */
 /* ------------------------------------------------------------------------ */
 
-function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings }) {
+function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings, country }) {
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: frameRef, offset: ["start start", "end start"] });
   // Gentle parallax: the photo drifts slower than the page (transform only).
@@ -471,7 +485,7 @@ function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListin
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: EASE, delay: 0.3 }}
         >
-          <HeroSearch activeTab={activeTab} selectedCity={selectedCity} />
+          <HeroSearch activeTab={activeTab} selectedCity={selectedCity} country={country} />
         </motion.div>
       </div>
     </section>
@@ -867,13 +881,24 @@ function ContactPanel({ office }) {
   );
 }
 
-export async function getServerSideProps({ req }) {
+// The country this page is for: a ?country= link, else the visitor's cookie,
+// else India. Passed on explicitly, since these server-side fetches don't
+// carry the visitor's cookies.
+function pageCountry({ query, req }) {
+  const fromQuery = normalizeCountryCode(Array.isArray(query?.country) ? query.country[0] : query?.country);
+  if (fromQuery) return fromQuery;
+  const pair = (req.headers.cookie || "").split(/;s*/).find((p) => p.startsWith(`${COUNTRY_COOKIE}=`));
+  return normalizeCountryCode(pair ? pair.slice(COUNTRY_COOKIE.length + 1) : "") || DEFAULT_COUNTRY;
+}
+
+export async function getServerSideProps({ req, query }) {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`;
+  const ssrCountry = pageCountry({ query, req });
 
   try {
     const [latestRes, topCitiesRes, settingsRes] = await Promise.all([
-      fetch(`${baseUrl}/api/property/latest`),
-      fetch(`${baseUrl}/api/property/top-cities`),
+      fetch(`${baseUrl}/api/property/latest?country=${ssrCountry}`),
+      fetch(`${baseUrl}/api/property/top-cities?country=${ssrCountry}`),
       fetch(`${baseUrl}/api/settings`),
     ]);
 
@@ -886,6 +911,7 @@ export async function getServerSideProps({ req }) {
         latestProperties: latestJson.properties || [],
         initialTopCities: topCitiesJson.cities || [],
         reraOnListings: settingsJson.settings?.rera_on_listings === true,
+        ssrCountry,
       },
     };
   } catch (error) {
@@ -894,6 +920,7 @@ export async function getServerSideProps({ req }) {
         latestProperties: [],
         initialTopCities: [],
         reraOnListings: false,
+        ssrCountry,
       },
     };
   }

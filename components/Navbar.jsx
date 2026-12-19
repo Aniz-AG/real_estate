@@ -13,8 +13,11 @@ import {
   ArrowUpRight,
   Ruler,
 } from "lucide-react";
-import { TOP_CITIES, INDIA_CITIES } from "@/redux/slices/propertySlice";
+import { TOP_CITIES } from "@/redux/slices/propertySlice";
 import { rememberCity } from "@/lib/cityPreference";
+import { citiesFor, communitiesFor, communityHref, UAE_CITIES } from "@/lib/countryCities";
+import { countryPlace } from "@/lib/countries";
+import CountrySwitcher from "@/components/CountrySwitcher";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -29,28 +32,52 @@ const NAV_LINKS = [
   { label: "About", href: "/about" },
 ];
 
-// Buy Dropdown Menu Data (routes unchanged)
-const buyMenuData = {
-  popularChoices: [
-    { label: "Ready to Move", href: "/browse?possessionStatus=ready_to_move" },
-    { label: "Owner Properties", href: "/browse?postedBy=owner" },
-    { label: "Budget Homes", href: "/browse?maxPrice=5000000" },
-    { label: "Premium Homes", href: "/browse?minPrice=15000000" },
-    { label: "New Projects", href: "/new-projects", highlight: true },
-  ],
-  propertyTypes: [
-    { label: "Flats / Apartments", href: "/browse?type=flat,apartment" },
-    { label: "House / Villa", href: "/browse?type=house,villa,residential_house" },
-    { label: "Plot", href: "/browse?type=plot,land" },
-    { label: "Office Space", href: "/browse?category=commercial&type=office_space" },
-    { label: "Commercial Space", href: "/browse?category=commercial" },
-  ],
-  budget: [
-    { label: "Under ₹50 Lac", href: "/browse?maxPrice=5000000" },
-    { label: "₹50 Lac – ₹1 Cr", href: "/browse?minPrice=5000000&maxPrice=10000000" },
-    { label: "₹1 Cr – ₹1.5 Cr", href: "/browse?minPrice=10000000&maxPrice=15000000" },
-    { label: "Above ₹1.5 Cr", href: "/browse?minPrice=15000000" },
-  ],
+// Budget bands per country, in its own currency (India: routes unchanged).
+const BUDGETS = {
+  IN: {
+    budgetHomes: "/browse?maxPrice=5000000",
+    premiumHomes: "/browse?minPrice=15000000",
+    bands: [
+      { label: "Under ₹50 Lac", href: "/browse?maxPrice=5000000" },
+      { label: "₹50 Lac – ₹1 Cr", href: "/browse?minPrice=5000000&maxPrice=10000000" },
+      { label: "₹1 Cr – ₹1.5 Cr", href: "/browse?minPrice=10000000&maxPrice=15000000" },
+      { label: "Above ₹1.5 Cr", href: "/browse?minPrice=15000000" },
+    ],
+  },
+  AE: {
+    budgetHomes: "/browse?maxPrice=1000000",
+    premiumHomes: "/browse?minPrice=5000000",
+    bands: [
+      { label: "Under AED 1M", href: "/browse?maxPrice=1000000" },
+      { label: "AED 1M – 2M", href: "/browse?minPrice=1000000&maxPrice=2000000" },
+      { label: "AED 2M – 5M", href: "/browse?minPrice=2000000&maxPrice=5000000" },
+      { label: "Above AED 5M", href: "/browse?minPrice=5000000" },
+    ],
+  },
+};
+
+// Buy Dropdown Menu Data (routes unchanged; budgets in the country's currency)
+const PROPERTY_TYPE_LINKS = [
+  { label: "Flats / Apartments", href: "/browse?type=flat,apartment" },
+  { label: "House / Villa", href: "/browse?type=house,villa,residential_house" },
+  { label: "Plot", href: "/browse?type=plot,land" },
+  { label: "Office Space", href: "/browse?category=commercial&type=office_space" },
+  { label: "Commercial Space", href: "/browse?category=commercial" },
+];
+
+const buyMenuFor = (country) => {
+  const budget = BUDGETS[country] || BUDGETS.IN;
+  return {
+    popularChoices: [
+      { label: "Ready to Move", href: "/browse?possessionStatus=ready_to_move" },
+      { label: "Owner Properties", href: "/browse?postedBy=owner" },
+      { label: "Budget Homes", href: budget.budgetHomes },
+      { label: "Premium Homes", href: budget.premiumHomes },
+      { label: "New Projects", href: "/new-projects", highlight: true },
+    ],
+    propertyTypes: PROPERTY_TYPE_LINKS,
+    budget: budget.bands,
+  };
 };
 
 const dropdownMotion = {
@@ -67,11 +94,15 @@ const Navbar = () => {
   const router = useRouter();
   const dispatch = useDispatch();
   const { user, isAuthenticated } = useSelector((state) => state.user);
-  const { selectedCity } = useSelector((state) => state.property);
+  const { selectedCity, selectedCountry, activeCountries } = useSelector((state) => state.property);
+  const countryCities = citiesFor(selectedCountry);
+  const topCities = selectedCountry === "AE" ? UAE_CITIES.slice(0, 4) : TOP_CITIES;
+  const communities = communitiesFor(selectedCountry);
+  const buyMenuData = buyMenuFor(selectedCountry);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [citySearch, setCitySearch] = useState("");
-  const [cityResults, setCityResults] = useState(INDIA_CITIES);
+  const [cityResults, setCityResults] = useState(countryCities);
   const [cityLoading, setCityLoading] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const dropdownRef = useRef(null);
@@ -128,7 +159,7 @@ const Navbar = () => {
       try {
         setCityLoading(true);
         const res = await fetch(
-          `/api/cities?query=${encodeURIComponent(query)}&limit=60`,
+          `/api/cities?query=${encodeURIComponent(query)}&limit=60&country=${selectedCountry}`,
           { signal: controller.signal },
         );
         const data = await res.json();
@@ -137,7 +168,7 @@ const Navbar = () => {
         }
       } catch (error) {
         if (error.name !== "AbortError") {
-          setCityResults(INDIA_CITIES);
+          setCityResults(citiesFor(selectedCountry));
         }
       } finally {
         setCityLoading(false);
@@ -148,10 +179,21 @@ const Navbar = () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [citySearch]);
+  }, [citySearch, selectedCountry]);
 
   const normalizedCitySearch = citySearch.trim().toLowerCase();
-  const filteredCities = normalizedCitySearch ? cityResults : INDIA_CITIES;
+  const filteredCities = normalizedCitySearch ? cityResults : countryCities;
+  const matchingCommunities = normalizedCitySearch
+    ? communities.filter((c) => `${c.name} ${c.city}`.toLowerCase().includes(normalizedCitySearch))
+    : communities;
+
+  // A community is a city plus a locality; the city becomes the visitor's city.
+  const pickCommunity = (community) => {
+    rememberCity(dispatch, community.city, "manual");
+    setActiveDropdown(null);
+    setIsMobileMenuOpen(false);
+    setCitySearch("");
+  };
 
   // Login Dropdown Menu Data
   const loginMenuData =
@@ -173,13 +215,20 @@ const Navbar = () => {
   // Called as a function (not <CityList/>) so the search input keeps focus across renders.
   const renderCityList = ({ compact = false } = {}) => (
     <>
+      {/* The bar has no room for the country pill between 1024 and 1279px. */}
+      {activeCountries.length > 1 && (
+        <div className="mb-4 hidden items-center justify-between gap-3 border-b border-line pb-4 lg:flex xl:hidden">
+          <p className="eyebrow">Country</p>
+          <CountrySwitcher />
+        </div>
+      )}
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
         <input
           type="text"
           value={citySearch}
           onChange={(e) => setCitySearch(e.target.value)}
-          placeholder="Search any city in India"
+          placeholder={`Search any city in ${countryPlace(selectedCountry)}`}
           aria-label="Search city"
           className="h-11 w-full rounded-full border border-line bg-paper pl-9 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-ink focus:outline-none"
         />
@@ -199,7 +248,7 @@ const Navbar = () => {
         <div className="mt-5">
           <p className="eyebrow mb-3">Top cities</p>
           <div className={cn("grid gap-1.5", compact ? "grid-cols-2" : "grid-cols-4")}>
-            {TOP_CITIES.map((city) => (
+            {topCities.map((city) => (
               <button
                 type="button"
                 key={city.name}
@@ -213,6 +262,25 @@ const Navbar = () => {
               >
                 {city.name}
               </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {matchingCommunities.length > 0 && (
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="eyebrow mb-3">Popular communities</p>
+          <div className={cn("grid max-h-44 gap-1 overflow-y-auto pr-1", compact ? "grid-cols-1" : "grid-cols-2")}>
+            {matchingCommunities.map((community) => (
+              <Link
+                key={community.name}
+                href={communityHref(community)}
+                onClick={() => pickCommunity(community)}
+                className="flex items-baseline justify-between gap-2 truncate rounded-lg px-3 py-1.5 text-sm text-ink-soft transition-colors hover:bg-mist hover:text-ink"
+              >
+                <span className="truncate">{community.name}</span>
+                <span className="shrink-0 text-xs text-ink-muted">{community.city}</span>
+              </Link>
             ))}
           </div>
         </div>
@@ -297,6 +365,8 @@ const Navbar = () => {
                   )}
                 </AnimatePresence>
               </div>
+
+              <CountrySwitcher className="hidden md:flex lg:hidden xl:flex" />
             </div>
 
             {/* Desktop navigation */}
@@ -494,6 +564,7 @@ const Navbar = () => {
             </div>
 
             <div className="space-y-6 p-5">
+              <CountrySwitcher variant="row" />
               <div>
                 <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
                   <MapPin className="h-4 w-4 text-terracotta-600" />
@@ -520,7 +591,7 @@ const Navbar = () => {
                   </button>
                 )}
                 <div className="mt-3 flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
-                  {(citySearch.trim().length > 0 ? cityResults : TOP_CITIES.slice(0, 8)).map((city, i) => (
+                  {(citySearch.trim().length > 0 ? cityResults : topCities.slice(0, 8)).map((city, i) => (
                     <button
                       type="button"
                       key={`${city.name}-${i}`}
@@ -535,10 +606,27 @@ const Navbar = () => {
                       {city.name}
                     </button>
                   ))}
-                  {citySearch.trim().length > 0 && cityResults.length === 0 && (
+                  {citySearch.trim().length > 0 && cityResults.length === 0 && matchingCommunities.length === 0 && (
                     <p className="text-sm text-ink-muted">No cities found.</p>
                   )}
                 </div>
+                {matchingCommunities.length > 0 && (
+                  <div className="mt-4">
+                    <p className="eyebrow mb-2">Popular communities</p>
+                    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                      {matchingCommunities.slice(0, 8).map((community) => (
+                        <Link
+                          key={community.name}
+                          href={communityHref(community)}
+                          onClick={() => pickCommunity(community)}
+                          className="rounded-full border border-line bg-white px-3 py-1.5 text-sm text-ink-soft"
+                        >
+                          {community.name}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <nav aria-label="Mobile" className="border-t border-line pt-2">
@@ -619,7 +707,7 @@ const Navbar = () => {
               <div className="flex items-center gap-3 rounded-tile bg-sand p-4 text-sm text-ink">
                 <Ruler className="h-4 w-4 shrink-0 text-terracotta-700" />
                 <span>
-                  Need to convert Bigha, Gaj or Acre?{" "}
+                  {selectedCountry === "AE" ? "Need to convert sq.ft and sq.m?" : "Need to convert Bigha, Gaj or Acre?"}{" "}
                   <Link href="/area-converter" onClick={() => setIsMobileMenuOpen(false)} className="font-semibold underline underline-offset-2">
                     Area converter
                   </Link>

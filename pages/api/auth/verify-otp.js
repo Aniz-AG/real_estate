@@ -95,6 +95,7 @@ const verifyOtp = asyncHandler(async (req, res) => {
             photo: user.photo,
             city: user.city,
             state: user.state,
+            country: user.country,
             role: user.role,
         },
     });
