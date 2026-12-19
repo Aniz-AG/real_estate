@@ -115,7 +115,8 @@ const AMENITY_GROUPS = [
     ],
   },
 ];
-const AMENITY_TOTAL = AMENITY_GROUPS.reduce((sum, g) => sum + g.items.length, 0);
+const hasAnyAmenity = (amenities) =>
+  AMENITY_GROUPS.some((g) => g.items.some(([key]) => amenities?.[key]));
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
@@ -432,7 +433,7 @@ export default function PropertyDetails() {
       { id: "overview", label: "Overview" },
       { id: "details", label: "Details" },
       hasProject && { id: "project", label: "Project" },
-      property.amenities && { id: "amenities", label: "Amenities" },
+      hasAnyAmenity(property.amenities) && { id: "amenities", label: "Amenities" },
       property.video_url && { id: "video", label: "Video" },
       { id: "area", label: "Area" },
     ].filter(Boolean);
@@ -555,7 +556,11 @@ export default function PropertyDetails() {
     ["Configuration", property.bhk_type],
     ["Balconies", property.nums_balconies > 0 && property.nums_balconies],
     ["Furnishing", property.furnishing && formatLabel(property.furnishing)],
-    ["Floor", property.floor_number && `${property.floor_number} of ${property.total_floors || "N/A"}`],
+    [
+      "Floor",
+      property.floor_number &&
+        (property.total_floors ? `${property.floor_number} of ${property.total_floors}` : String(property.floor_number)),
+    ],
     ["Facing", property.facing && formatLabel(property.facing.replace(/-/g, " "))],
     ["Possession", possessionLabel(property.possession_status)],
     ["Property age", property.property_age && formatLabel(property.property_age)],
@@ -577,11 +582,11 @@ export default function PropertyDetails() {
     ["RERA number", property.rera_number],
   ].filter(([, v]) => v);
 
+  // Only what the listing actually has: absent amenities are never mentioned.
   const amenityGroups = AMENITY_GROUPS.map((g) => ({
     ...g,
     have: g.items.filter(([key]) => property.amenities?.[key]),
-    missing: g.items.filter(([key]) => !property.amenities?.[key]),
-  }));
+  })).filter((g) => g.have.length > 0);
   const amenityCount = amenityGroups.reduce((sum, g) => sum + g.have.length, 0);
 
   const specTiles = [
@@ -903,73 +908,54 @@ export default function PropertyDetails() {
             )}
 
             {/* Amenities */}
-            {property.amenities && (
+            {amenityCount > 0 && (
               <section id="amenities" className="scroll-mt-36 pt-16">
                 <SectionTitle
                   n={sectionNo("amenities")}
                   title="Amenities & features"
-                  kicker={amenityCount > 0 ? `${amenityCount} of ${AMENITY_TOTAL} listed` : undefined}
+                  kicker={`${amenityCount} ${amenityCount === 1 ? "amenity" : "amenities"}`}
                 />
-                {amenityCount > 0 ? (
-                  <motion.div
-                    className="grid gap-4 md:grid-cols-2 md:items-start"
-                    variants={staggerParent}
-                    initial="hidden"
-                    whileInView="show"
-                    viewport={VIEWPORT}
-                  >
-                    {amenityGroups.map((g) => (
+                <motion.div
+                  className="grid gap-4 md:grid-cols-2 md:items-start"
+                  variants={staggerParent}
+                  initial="hidden"
+                  whileInView="show"
+                  viewport={VIEWPORT}
+                >
+                  {amenityGroups.map((g) => {
+                    // A lone group takes the full width instead of leaving an empty half.
+                    const full = g.wide || amenityGroups.length === 1;
+                    return (
                       <motion.article
                         key={g.key}
                         variants={staggerChild}
-                        className={cn("rounded-panel border border-line bg-white p-6 sm:p-7", g.wide && "md:col-span-2")}
+                        className={cn("rounded-panel border border-line bg-white p-6 sm:p-7", full && "md:col-span-2")}
                       >
-                        <header className="flex items-baseline justify-between gap-4 border-b border-line pb-4">
-                          <h3 className="font-display text-xl font-light tracking-display text-ink">{g.title}</h3>
-                          <span className="text-[11px] uppercase tracking-[0.18em] text-ink-muted tabular-nums">
-                            {g.have.length} / {g.items.length}
-                          </span>
-                        </header>
-                        {g.have.length > 0 ? (
-                          <ul className={cn("mt-5 grid gap-3.5", g.wide ? "grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-1")}>
-                            {g.have.map(([key, label, Icon]) => (
-                              <li key={key} className="group flex items-center gap-3">
-                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-terracotta-100 bg-terracotta-50 text-terracotta-700 transition-colors duration-300 group-hover:border-terracotta-600 group-hover:bg-terracotta-600 group-hover:text-white">
-                                  <Icon className="h-4 w-4" aria-hidden />
-                                </span>
-                                <span className="text-[15px] text-ink">
-                                  {label}
-                                  {g.key === "nearby" && <span className="text-ink-muted"> nearby</span>}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="mt-5 text-sm text-ink-muted">None listed for this property.</p>
-                        )}
-                        {g.have.length > 0 && g.missing.length > 0 && (
-                          <p className="mt-5 border-t border-dashed border-line pt-3 text-xs leading-relaxed text-ink-muted">
-                            Not listed: {g.missing.map(([, label]) => label.toLowerCase()).join(", ")}
-                          </p>
-                        )}
+                        <h3 className="border-b border-line pb-4 font-display text-xl font-light tracking-display text-ink">
+                          {g.title}
+                        </h3>
+                        <ul
+                          className={cn(
+                            "mt-5 grid gap-3.5",
+                            full ? "grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-1",
+                          )}
+                        >
+                          {g.have.map(([key, label, Icon]) => (
+                            <li key={key} className="group flex items-center gap-3">
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-terracotta-100 bg-terracotta-50 text-terracotta-700 transition-colors duration-300 group-hover:border-terracotta-600 group-hover:bg-terracotta-600 group-hover:text-white">
+                                <Icon className="h-4 w-4" aria-hidden />
+                              </span>
+                              <span className="text-[15px] text-ink">
+                                {label}
+                                {g.key === "nearby" && <span className="text-ink-muted"> nearby</span>}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       </motion.article>
-                    ))}
-                  </motion.div>
-                ) : (
-                  <Reveal className="rounded-panel border border-line bg-white px-6 py-10 text-center sm:px-10">
-                    <p className="font-display text-2xl font-light text-ink">No amenities listed yet.</p>
-                    <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
-                      The seller hasn&apos;t added amenities for this property. Ask the agent for the full specification.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => contactRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                      className="mt-5 inline-flex h-11 items-center rounded-full border border-ink px-5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
-                    >
-                      Contact the agent
-                    </button>
-                  </Reveal>
-                )}
+                    );
+                  })}
+                </motion.div>
               </section>
             )}
 
