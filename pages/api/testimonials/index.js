@@ -26,7 +26,10 @@ export default async function handler(req, res) {
         try {
             const { name, email, role, location, rating, testimonial } = req.body;
 
-            if (!name || !email || !testimonial) {
+            if (
+                !name || !email || !testimonial ||
+                typeof name !== 'string' || typeof email !== 'string' || typeof testimonial !== 'string'
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: 'Name, email, and testimonial are required',

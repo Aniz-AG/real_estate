@@ -124,7 +124,7 @@ async function handler(req, res) {
       const user = await User.findByIdAndUpdate(
         userId,
         { role },
-        { new: true },
+        { returnDocument: "after" },
       ).select("-otp -otpExpiry");
 
       if (!user) {

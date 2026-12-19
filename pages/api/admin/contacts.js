@@ -64,7 +64,7 @@ async function handler(req, res) {
             const contact = await Contact.findByIdAndUpdate(
                 contactId,
                 { isRead },
-                { new: true }
+                { returnDocument: 'after' }
             );
 
             if (!contact) {

@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { Property } from "@/models/propertyModel";
 import { Builder } from "@/models/builderModel";
+import { literalRegExp } from "@/lib/sanitize";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -19,7 +20,7 @@ export default async function handler(req, res) {
 
     const query = { status: "available", is_project: true };
     if (city) {
-      query["address.city"] = { $regex: new RegExp(`^${city}$`, "i") };
+      query["address.city"] = { $regex: literalRegExp(city, { exact: true }) };
     }
 
     const projects = await Property.find(query)

@@ -13,7 +13,8 @@ export default async function handler(req, res) {
 }
 
 const getAgents = asyncHandler(async (req, res) => {
-    const agents = await User.find({ role: 'admin' }).select('-likes');
+    // Public profile fields only (no search history, activity or timestamps).
+    const agents = await User.find({ role: 'admin' }).select('username email phone photo city state');
 
     res.status(200).json({
         success: true,

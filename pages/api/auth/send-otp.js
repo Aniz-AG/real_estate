@@ -2,6 +2,7 @@ import { connectDB } from '@/lib/db';
 import { User } from '@/models/userModel';
 import { OTP } from '@/models/otpModel';
 import { rateLimit, getClientIp, tooMany } from '@/lib/rateLimit';
+import { isPhone } from '@/lib/sanitize';
 
 const handler = async (req, res) => {
     await connectDB();
@@ -15,12 +16,21 @@ const handler = async (req, res) => {
 
 const sendOtp = async (req, res) => {
     try {
-        const { phone } = req.body;
+        const { phone } = req.body || {};
 
         if (!phone) {
             return res.status(400).json({
                 success: false,
                 message: 'Phone number is required',
+            });
+        }
+
+        // A plain 10-digit string only: blocks Mongo operator objects and
+        // comma lists that would make Fast2SMS text several numbers.
+        if (!isPhone(phone)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid 10-digit phone number',
             });
         }
 
@@ -50,7 +60,7 @@ const sendOtp = async (req, res) => {
             await OTP.findOneAndUpdate(
                 { phone },
                 { otp, createdAt: new Date() },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             );
 
             console.log(`[DEV MODE] OTP for ${phone}: ${otp}`);
@@ -88,7 +98,7 @@ const sendOtp = async (req, res) => {
         await OTP.findOneAndUpdate(
             { phone },
             { otp, createdAt: new Date() },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         res.status(200).json({
