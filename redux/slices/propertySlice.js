@@ -142,7 +142,8 @@ const propertySlice = createSlice({
             .addCase(searchProperties.fulfilled, (state, action) => {
                 state.loading = false;
                 state.properties = action.payload.properties || [];
-                state.total = action.payload.count || 0;
+                // Every match across all pages (null if the API didn't send it).
+                state.total = Number.isFinite(action.payload.total) ? action.payload.total : null;
                 state.page = action.payload.page || 1;
                 state.perPage = action.payload.perPage || 12;
                 state.hasMore = action.payload.hasMore || false;

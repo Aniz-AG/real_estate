@@ -343,12 +343,16 @@ const searchProperties = asyncHandler(async (req, res) => {
 
   recordSearchActivity().catch(() => {});
 
-  const results = await Property.find(filter)
-    .populate("uploaded_by", "username email photo city state")
-    .populate("builder")
-    .sort(sortOption)
-    .skip(skip)
-    .limit(perPage + 1); // Fetch one extra to determine hasMore
+  // The total lets the UI say "Showing 13–24 of 48" and number its pages.
+  const [results, total] = await Promise.all([
+    Property.find(filter)
+      .populate("uploaded_by", "username email photo city state")
+      .populate("builder")
+      .sort(sortOption)
+      .skip(skip)
+      .limit(perPage + 1), // Fetch one extra to determine hasMore
+    Property.countDocuments(filter),
+  ]);
 
   const hasMore = results.length > perPage;
   const properties = hasMore ? results.slice(0, perPage) : results;
@@ -358,6 +362,8 @@ const searchProperties = asyncHandler(async (req, res) => {
     message: "Properties fetched successfully",
     properties,
     count: properties.length,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / perPage)),
     page: pageNumber,
     perPage,
     hasMore,

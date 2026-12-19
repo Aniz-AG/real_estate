@@ -14,6 +14,7 @@ import { PRICE_UNIT_LABELS } from "@/lib/constants";
 import { searchProperties, setSelectedCity, INDIA_CITIES } from "@/redux/slices/propertySlice";
 import { rememberCity } from "@/lib/cityPreference";
 import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
+import Pagination from "@/components/ui/Pagination";
 import {
   MapPin,
   Search,
@@ -515,7 +516,7 @@ function QuickView({ property, onOpenChange, isAuthenticated, onContactClick, is
 export default function BrowseProperty() {
   const router = useRouter();
   const dispatch = useDispatch();
-  const { properties, loading, selectedCity, hasMore } = useSelector((state) => state.property);
+  const { properties, loading, selectedCity, hasMore, total } = useSelector((state) => state.property);
   const { isAuthenticated, user } = useSelector((state) => state.user);
   const [likedIds, setLikedIds] = useState(new Set());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -594,6 +595,13 @@ export default function BrowseProperty() {
   const prevCitiesRef = useRef([]);
   const shouldSearchOnFilterChange = useRef(false);
   const prevQueryString = useRef("");
+  // ?page=N: the page to open on, the page currently shown, and a guard so the
+  // cities effect doesn't run a second, page-1 search when the URL sets cities.
+  const urlPageRef = useRef(1);
+  const pageRef = useRef(1);
+  const skipCitiesSearch = useRef(false);
+  const pendingUrlFilters = useRef(null);
+  const resultsRef = useRef(null);
   const isInitialSortMount = useRef(true);
   const isInitialUsageTypeMount = useRef(true);
   const selectedPropertyTypes = filters.propertyTypes;
@@ -680,13 +688,21 @@ export default function BrowseProperty() {
 
   // Initialize filters from URL on first load
   useEffect(() => {
-    const query = router.query;
     if (!router.isReady) return;
+    const { page: pageParam, ...query } = router.query;
+    const urlPage = Math.max(1, parseInt(pageParam, 10) || 1);
 
+    // The page number is tracked apart from the filters: when only ?page=
+    // changed (Back/Forward, or our own URL update) just load that page.
     const currentQueryString = JSON.stringify(query);
     const queryChanged = currentQueryString !== prevQueryString.current;
     const isFirstLoad = prevQueryString.current === "";
     prevQueryString.current = currentQueryString;
+    if (!isFirstLoad && !queryChanged) {
+      if (urlPage !== pageRef.current) handleSearch(urlPage);
+      return;
+    }
+    urlPageRef.current = urlPage;
 
     const cityFromQuery = query.city || selectedCity || "";
     const cityListFromQuery = cityFromQuery
@@ -721,6 +737,10 @@ export default function BrowseProperty() {
       verifiedOnly: query.verifiedOnly === "true",
     };
 
+    // The search below covers a change of cities too; don't let the cities
+    // effect start a second search (which would also drop ?page=).
+    if (cityListFromQuery.join(",") !== prevCitiesRef.current.join(",")) skipCitiesSearch.current = true;
+    pendingUrlFilters.current = newFilters;
     setFilters((prev) => ({ ...prev, ...newFilters }));
 
     // A city in the URL is an explicit choice: persist it, so the app-level
@@ -741,8 +761,15 @@ export default function BrowseProperty() {
   // Trigger search after filters are applied from URL or when filters change
   useEffect(() => {
     if (shouldSearchOnFilterChange.current) {
+      // Filters read from the URL land on the next render; wait for them so the
+      // search never runs with the previous (default) filters.
+      const pending = pendingUrlFilters.current;
+      if (pending && Object.keys(pending).some((k) => JSON.stringify(filters[k]) !== JSON.stringify(pending[k]))) return;
+      pendingUrlFilters.current = null;
       shouldSearchOnFilterChange.current = false;
-      handleSearch(1);
+      const startPage = urlPageRef.current;
+      urlPageRef.current = 1;
+      handleSearch(startPage);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters]);
@@ -766,6 +793,10 @@ export default function BrowseProperty() {
     const prevCitiesKey = prevCitiesRef.current.join(",");
     if (citiesKey !== prevCitiesKey) {
       prevCitiesRef.current = filters.cities;
+      if (skipCitiesSearch.current) {
+        skipCitiesSearch.current = false; // the URL-driven search already covers it
+        return;
+      }
       handleSearch(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
@@ -893,7 +924,9 @@ export default function BrowseProperty() {
 
   const pickCity = (city) => router.push({ pathname: "/browse", query: { ...router.query, city } });
 
-  const handleSearch = async (nextPage = page) => {
+  // `fromPager`: the visitor picked a page, so add a history entry (Back
+  // returns to the previous page) and bring the results into view.
+  const handleSearch = async (nextPage = page, { fromPager = false } = {}) => {
     const shouldApplyBhkFilter = shouldShowBhkFilters;
     const searchFilters = {
       city: effectiveCities.join(","),
@@ -928,8 +961,26 @@ export default function BrowseProperty() {
     setMobileFiltersOpen(false);
     setOpenDropdown(null);
     setPage(nextPage);
-    if (nextPage !== page && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+    pageRef.current = nextPage;
+
+    // Keep ?page= in the address bar so a refresh or a shared link opens the same page.
+    const { page: currentParam, ...rest } = router.query;
+    const urlPage = Math.max(1, parseInt(currentParam, 10) || 1);
+    if (router.isReady && urlPage !== nextPage) {
+      const query = nextPage > 1 ? { ...rest, page: String(nextPage) } : rest;
+      router[fromPager ? "push" : "replace"]({ pathname: router.pathname, query }, undefined, {
+        shallow: true,
+        scroll: false,
+      });
+    }
+
+    if (fromPager && resultsRef.current && typeof window !== "undefined") {
+      // Below the sticky navbar (64px) and filter toolbar (64px).
+      const top = resultsRef.current.getBoundingClientRect().top + window.scrollY - 140;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
   };
+  const goToPage = (p) => handleSearch(p, { fromPager: true });
 
   const handleClearAll = () => {
     setFilters({
@@ -1383,7 +1434,14 @@ export default function BrowseProperty() {
     );
   };
 
-  const countLabel = `${visibleCount}${hasMore ? "+" : ""} ${visibleCount === 1 && !hasMore ? "Property" : "Properties"}`;
+  // Every match across all pages when the API reports it; otherwise this page's count with "+".
+  const totalCount = Number.isFinite(total) ? total : null;
+  const headlineCount = totalCount ?? visibleCount;
+  const countIsOpenEnded = totalCount === null && hasMore;
+  const countLabel = `${headlineCount}${countIsOpenEnded ? "+" : ""} ${headlineCount === 1 && !countIsOpenEnded ? "Property" : "Properties"}`;
+  const totalPages = totalCount !== null ? Math.max(1, Math.ceil(totalCount / pageSize)) : null;
+  const shownFrom = (page - 1) * pageSize + 1;
+  const shownTo = shownFrom + visibleCount - 1;
   const usageWord = usageLabel(filters.usageType);
   const contactWaUrl = (c) =>
     `https://wa.me/${(c.whatsapp || c.phone)?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
@@ -1394,7 +1452,7 @@ export default function BrowseProperty() {
     <Layout>
       <SeoHead
         title={`Properties for ${usageWord} in ${displayCity}`}
-        description={`Find ${visibleCount}+ properties for ${usageWord.toLowerCase()} in ${displayCity}.`}
+        description={`Find ${headlineCount}${countIsOpenEnded ? "+" : ""} properties for ${usageWord.toLowerCase()} in ${displayCity}.`}
       />
 
       {/* Editorial header */}
@@ -1425,9 +1483,9 @@ export default function BrowseProperty() {
                 {loading || !hasSearched ? (
                   <span className="inline-block h-[0.8em] w-[1.4em] animate-pulse rounded-lg bg-mist align-baseline" />
                 ) : (
-                  String(visibleCount).padStart(2, "0")
+                  String(headlineCount).padStart(2, "0")
                 )}
-                {!loading && hasSearched && hasMore && <span className="text-terracotta-600">+</span>}
+                {!loading && hasSearched && countIsOpenEnded && <span className="text-terracotta-600">+</span>}
               </span>
               <span className="pb-2 text-sm text-ink-muted">{loading || !hasSearched ? "Searching…" : countLabel.replace(/^\S+\s/, "").toLowerCase()}</span>
             </div>
@@ -1765,7 +1823,7 @@ export default function BrowseProperty() {
           </aside>
 
           {/* Results */}
-          <div className="min-w-0">
+          <div className="min-w-0" ref={resultsRef}>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div className="flex rounded-full bg-mist p-1" role="tablist" aria-label="Result type">
                 {[
@@ -1963,26 +2021,40 @@ export default function BrowseProperty() {
                   </AnimatePresence>
                 </motion.div>
 
-                <div className="mt-10 flex items-center justify-between border-t border-line pt-6">
-                  <p className="text-sm text-ink-muted tabular-nums">Page {page}</p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSearch(page - 1)}
-                      disabled={page === 1}
-                      className="inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:pointer-events-none disabled:opacity-40"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSearch(page + 1)}
-                      disabled={!hasMore}
-                      className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-ink-soft disabled:pointer-events-none disabled:opacity-40"
-                    >
-                      Next
-                    </button>
-                  </div>
+                <div className="mt-10 flex flex-col gap-4 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-ink-muted tabular-nums" aria-live="polite">
+                    {totalCount !== null ? (
+                      <>
+                        Showing <span className="font-semibold text-ink">{shownFrom}–{shownTo}</span> of{" "}
+                        <span className="font-semibold text-ink">{totalCount}</span>{" "}
+                        {totalCount === 1 ? "property" : "properties"}
+                      </>
+                    ) : (
+                      `Page ${page}`
+                    )}
+                  </p>
+                  {totalPages !== null ? (
+                    <Pagination page={page} totalPages={totalPages} onChange={goToPage} disabled={loading} />
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => goToPage(page - 1)}
+                        disabled={page === 1}
+                        className="inline-flex h-11 items-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => goToPage(page + 1)}
+                        disabled={!hasMore}
+                        className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-ink-soft disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {effectiveCities.length > 0 && (
