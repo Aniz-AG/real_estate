@@ -259,8 +259,8 @@ function AreaConverterPanel({ defaultSqft }) {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-      <div className="rounded-tile bg-white p-5">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="min-w-0 rounded-tile bg-white p-4 sm:p-5">
         <label className="text-[11px] uppercase tracking-[0.14em] text-ink-muted" htmlFor="area-input">
           Area
         </label>
@@ -276,7 +276,7 @@ function AreaConverterPanel({ defaultSqft }) {
             value={fromUnit}
             onChange={(e) => setFromUnit(e.target.value)}
             aria-label="Convert from unit"
-            className="h-12 w-36 rounded-xl border border-line bg-white px-3 text-sm focus:border-ink focus:outline-none"
+            className="h-12 w-28 shrink-0 rounded-xl border border-line bg-white px-2 text-sm focus:border-ink focus:outline-none sm:w-36 sm:px-3"
           >
             {ALL_UNITS.map((u) => (
               <option key={u.value} value={u.value}>
@@ -301,7 +301,7 @@ function AreaConverterPanel({ defaultSqft }) {
             value={toUnit}
             onChange={(e) => setToUnit(e.target.value)}
             aria-label="Convert to unit"
-            className="h-10 flex-1 rounded-xl border border-line bg-white px-3 text-sm focus:border-ink focus:outline-none"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm focus:border-ink focus:outline-none"
           >
             {ALL_UNITS.map((u) => (
               <option key={u.value} value={u.value}>
@@ -312,7 +312,7 @@ function AreaConverterPanel({ defaultSqft }) {
         </div>
         <div className="mt-4 rounded-xl bg-terracotta-600 p-4 text-white">
           <p className="text-[11px] uppercase tracking-[0.14em] text-white/70">Result</p>
-          <p className="mt-1 font-display text-3xl font-light tabular-nums">
+          <p className="mt-1 font-display text-2xl font-light tabular-nums [overflow-wrap:anywhere] sm:text-3xl">
             {formatAreaValue(convert(toUnit))}{" "}
             <span className="text-base">{ALL_UNITS.find((u) => u.value === toUnit)?.label}</span>
           </p>
@@ -320,11 +320,11 @@ function AreaConverterPanel({ defaultSqft }) {
       </div>
       <dl className="grid grid-cols-2 gap-2">
         {QUICK_UNITS.map((unit) => (
-          <div key={unit} className="rounded-tile bg-white p-4">
-            <dt className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">
+          <div key={unit} className="min-w-0 rounded-tile bg-white p-3 sm:p-4">
+            <dt className="text-[11px] uppercase tracking-[0.1em] text-ink-muted sm:tracking-[0.14em]">
               {ALL_UNITS.find((u) => u.value === unit)?.label}
             </dt>
-            <dd className="mt-1 text-lg font-semibold text-ink tabular-nums">{formatAreaValue(convert(unit))}</dd>
+            <dd className="mt-1 text-base font-semibold text-ink tabular-nums [overflow-wrap:anywhere] sm:text-lg">{formatAreaValue(convert(unit))}</dd>
           </div>
         ))}
       </dl>
