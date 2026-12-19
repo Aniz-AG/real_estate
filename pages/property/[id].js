@@ -54,8 +54,9 @@ import toast from "react-hot-toast";
 import { PRICE_UNIT_LABELS } from "@/lib/constants";
 import { formatLabel, cn } from "@/lib/utils";
 import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
-import { displayPrice, possessionLabel, propertyHeadline } from "@/lib/format";
-import { ALL_UNITS, formatAreaValue } from "@/lib/areaUnits";
+import { displayPrice, formatRate, formatSqft, possessionLabel, propertyHeadline } from "@/lib/format";
+import { formatNumber } from "@/lib/money";
+import { ALL_UNITS, areaDefaults, formatAreaValue } from "@/lib/areaUnits";
 import { userExist } from "@/redux/slices/userSlice";
 import { EASE, MaskLines, Reveal, VIEWPORT, staggerChild, staggerParent } from "@/components/motion/Reveal";
 
@@ -148,7 +149,6 @@ function SectionTitle({ n, title, kicker }) {
 const SPEC_COLS = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 
 // Units most buyers in India ask about, shown as instant conversions.
-const QUICK_UNITS = ["sqyd", "sqm", "biswa", "acre", "bigha", "guntha"];
 
 /* ------------------------------------------------------------------------ */
 /* Gallery — dark slide with crossfade, arrows, counter and thumbnail rail  */
@@ -243,10 +243,12 @@ function Gallery({ photos, title, tags }) {
 /* Embedded area converter                                                   */
 /* ------------------------------------------------------------------------ */
 
-function AreaConverterPanel({ defaultSqft }) {
+// Units and number grouping follow the listing's own country.
+function AreaConverterPanel({ defaultSqft, country }) {
+  const units = areaDefaults(country);
   const [value, setValue] = useState(defaultSqft ? String(defaultSqft) : "1000");
   const [fromUnit, setFromUnit] = useState("sqft");
-  const [toUnit, setToUnit] = useState("acre");
+  const [toUnit, setToUnit] = useState(units.to);
 
   const sqft = useMemo(() => {
     const n = parseFloat(value);
@@ -313,18 +315,18 @@ function AreaConverterPanel({ defaultSqft }) {
         <div className="mt-4 rounded-xl bg-terracotta-600 p-4 text-white">
           <p className="text-[11px] uppercase tracking-[0.14em] text-white/70">Result</p>
           <p className="mt-1 font-display text-2xl font-light tabular-nums [overflow-wrap:anywhere] sm:text-3xl">
-            {formatAreaValue(convert(toUnit))}{" "}
+            {formatAreaValue(convert(toUnit), 4, units.locale)}{" "}
             <span className="text-base">{ALL_UNITS.find((u) => u.value === toUnit)?.label}</span>
           </p>
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-2">
-        {QUICK_UNITS.map((unit) => (
+        {units.quick.map((unit) => (
           <div key={unit} className="min-w-0 rounded-tile bg-white p-3 sm:p-4">
             <dt className="text-[11px] uppercase tracking-[0.1em] text-ink-muted sm:tracking-[0.14em]">
               {ALL_UNITS.find((u) => u.value === unit)?.label}
             </dt>
-            <dd className="mt-1 text-base font-semibold text-ink tabular-nums [overflow-wrap:anywhere] sm:text-lg">{formatAreaValue(convert(unit))}</dd>
+            <dd className="mt-1 text-base font-semibold text-ink tabular-nums [overflow-wrap:anywhere] sm:text-lg">{formatAreaValue(convert(unit), 4, units.locale)}</dd>
           </div>
         ))}
       </dl>
@@ -541,6 +543,9 @@ export default function PropertyDetails() {
   const photos = property.photos?.length ? property.photos : [{ url: PLACEHOLDER_IMAGE }];
   const headline = propertyHeadline(property);
   const areaSqft = Number(property.covered_area) || Number(property.square_feet) || 0;
+  // The listing's own country decides its area units, whatever the visitor browses.
+  const areaUnits = areaDefaults(property.country);
+  const compareUnit = ALL_UNITS.find((u) => u.value === areaUnits.compare.unit);
   const addressLine = [property.address?.property_address, property.address?.locality, property.address?.city, property.address?.state]
     .filter(Boolean)
     .filter((v, i, arr) => arr.indexOf(v) === i)
@@ -565,12 +570,9 @@ export default function PropertyDetails() {
     ["Possession", possessionLabel(property.possession_status)],
     ["Property age", property.property_age && formatLabel(property.property_age)],
     ["Ownership", property.ownership && formatLabel(property.ownership)],
-    ["Super built-up area", property.covered_area > 0 && `${Number(property.covered_area).toLocaleString("en-IN")} sq.ft`],
-    ["Carpet area", property.carpet_area > 0 && `${Number(property.carpet_area).toLocaleString("en-IN")} sq.ft`],
-    [
-      `Price per ${PRICE_UNIT_LABELS[property.price_unit] || "sq.ft"}`,
-      property.price_per_sqft > 0 && `₹${Number(property.price_per_sqft).toLocaleString("en-IN")}`,
-    ],
+    ["Super built-up area", formatSqft(property.covered_area, property.country)],
+    ["Carpet area", formatSqft(property.carpet_area, property.country)],
+    [`Price per ${PRICE_UNIT_LABELS[property.price_unit] || "sq.ft"}`, formatRate(property, { unit: null })],
     ["Listing status", property.status && formatLabel(property.status)],
   ].filter(([, v]) => v);
 
@@ -592,7 +594,7 @@ export default function PropertyDetails() {
   const specTiles = [
     property.nums_bedrooms > 0 && { label: "Bedrooms", value: property.nums_bedrooms, icon: Bed },
     property.nums_bathrooms > 0 && { label: "Bathrooms", value: property.nums_bathrooms, icon: Bath },
-    areaSqft > 0 && { label: "Sq.ft", value: areaSqft.toLocaleString("en-IN"), icon: Maximize },
+    areaSqft > 0 && { label: "Sq.ft", value: formatNumber(areaSqft, property.country), icon: Maximize },
     property.possession_status && {
       label: "Possession",
       value: possessionLabel(property.possession_status),
@@ -692,9 +694,7 @@ export default function PropertyDetails() {
                 {displayPrice(property)}
               </p>
               {property.price_per_sqft > 0 && (
-                <p className="mt-1 text-sm text-ink-muted tabular-nums">
-                  ₹{Number(property.price_per_sqft).toLocaleString("en-IN")}/{PRICE_UNIT_LABELS[property.price_unit] || "sq.ft"}
-                </p>
+                <p className="mt-1 text-sm text-ink-muted tabular-nums">{formatRate(property)}</p>
               )}
             </div>
             <div className="ml-auto flex gap-2 lg:ml-0">
@@ -1016,11 +1016,15 @@ export default function PropertyDetails() {
                     <Ruler className="h-5 w-5 shrink-0 text-terracotta-700" />
                     {areaSqft > 0 ? (
                       <span>
-                        This property is <strong className="tabular-nums">{areaSqft.toLocaleString("en-IN")} sq.ft</strong>
-                        {" "}— that’s <strong className="tabular-nums">{formatAreaValue(areaSqft / 9, 2)} sq.yd (gaj)</strong>.
+                        This property is <strong className="tabular-nums">{formatSqft(areaSqft, property.country)}</strong>
+                        {" "}— that’s{" "}
+                        <strong className="tabular-nums">
+                          {formatAreaValue(areaSqft / compareUnit.sqft, 2, areaUnits.locale)} {areaUnits.compare.label}
+                        </strong>
+                        .
                       </span>
                     ) : (
-                      <span>Convert between sq.ft, gaj, bigha, acre and more.</span>
+                      <span>{areaUnits.blurb}</span>
                     )}
                   </p>
                   <button
@@ -1042,7 +1046,7 @@ export default function PropertyDetails() {
                       transition={{ duration: 0.3, ease: EASE }}
                       className="mt-5"
                     >
-                      <AreaConverterPanel defaultSqft={areaSqft || null} />
+                      <AreaConverterPanel defaultSqft={areaSqft || null} country={property.country} />
                       <Link href="/area-converter" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-terracotta-700 hover:underline">
                         Full area converter
                         <ExternalLink className="h-3.5 w-3.5" />

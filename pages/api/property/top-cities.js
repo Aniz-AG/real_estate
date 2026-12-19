@@ -1,6 +1,9 @@
 import { connectDB } from '@/lib/db';
 import { Property } from '@/models/propertyModel';
 import { asyncHandler } from '@/lib/helpers';
+import { getListingSettings } from '@/lib/listingSettings';
+import { publicScope } from '@/lib/propertySearch';
+import { countryFromRequest } from '@/lib/requestCountry';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -13,7 +16,10 @@ export default async function handler(req, res) {
 }
 
 const getTopCities = asyncHandler(async (req, res) => {
+    const listingSettings = await getListingSettings();
     const cities = await Property.aggregate([
+        // This country's listings only, no hidden samples.
+        { $match: publicScope(countryFromRequest(req), listingSettings) },
         {
             $group: {
                 _id: '$address.city',
@@ -22,7 +28,8 @@ const getTopCities = asyncHandler(async (req, res) => {
             },
         },
         {
-            $sort: { count: -1 },
+            // Ties by name, so cities with equal counts keep a stable order.
+            $sort: { count: -1, _id: 1 },
         },
         {
             $limit: 5,

@@ -4,6 +4,8 @@ import { Builder } from "@/models/builderModel";
 import { literalRegExp } from "@/lib/sanitize";
 import { toPublicProperties } from "@/lib/publicProperty";
 import { getListingSettings } from "@/lib/listingSettings";
+import { publicScope } from "@/lib/propertySearch";
+import { countryFromRequest } from "@/lib/requestCountry";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -20,21 +22,24 @@ export default async function handler(req, res) {
     const parsedPage = Math.max(parseInt(page) || 1, 1);
     const skip = (parsedPage - 1) * parsedLimit;
 
-    const query = { status: "available", is_project: true };
+    // This country's projects only, no hidden samples.
+    const listingSettings = await getListingSettings();
+    const query = {
+      status: "available",
+      is_project: true,
+      ...publicScope(countryFromRequest(req), listingSettings),
+    };
     if (city) {
       query["address.city"] = { $regex: literalRegExp(city, { exact: true }) };
     }
 
-    const [projects, listingSettings] = await Promise.all([
-      Property.find(query)
-        .sort({ is_premium: -1, createdAt: -1 })
-        .skip(skip)
-        .limit(parsedLimit)
-        .select("-description -amenities")
-        .populate("uploaded_by", "username phone")
-        .populate("builder"),
-      getListingSettings(),
-    ]);
+    const projects = await Property.find(query)
+      .sort({ is_premium: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(parsedLimit)
+      .select("-description -amenities")
+      .populate("uploaded_by", "username phone")
+      .populate("builder");
 
     res.status(200).json({
       success: true,

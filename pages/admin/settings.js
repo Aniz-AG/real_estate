@@ -20,6 +20,7 @@ import {
   Settings as SettingsIcon,
   LayoutGrid,
   ShieldCheck,
+  FlaskConical,
 } from "lucide-react";
 
 const RERA_OPTIONS = [
@@ -86,6 +87,7 @@ export default function AdminSettings() {
     },
     show_top_cities: true,
     rera_mode: "per_property",
+    show_sample_listings: false,
   });
 
   const showToast = (message, type = "success") => {
@@ -136,6 +138,7 @@ export default function AdminSettings() {
         },
         show_top_cities: s.show_top_cities !== false,
         rera_mode: s.rera_mode === "hidden" ? "hidden" : "per_property",
+        show_sample_listings: s.show_sample_listings === true,
       });
     } catch (error) {
       showToast("Failed to load settings", "error");
@@ -485,6 +488,49 @@ export default function AdminSettings() {
                   </Link>
                   .
                 </p>
+              </CardContent>
+            </Card>
+
+            <Card className="shadow-lg">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FlaskConical className="h-5 w-5 text-primary" /> Sample listings
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-medium" id="sample-listings-label">
+                      Show sample listings on the website
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Demo listings (such as the UAE examples) stay hidden from visitors
+                      unless this is on. When shown, each carries a &quot;Sample listing&quot;
+                      badge. Admins always see them in Manage Properties.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={formData.show_sample_listings}
+                    aria-labelledby="sample-listings-label"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        show_sample_listings: !prev.show_sample_listings,
+                      }))
+                    }
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
+                      formData.show_sample_listings ? "bg-primary" : "bg-gray-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        formData.show_sample_listings ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
               </CardContent>
             </Card>
 

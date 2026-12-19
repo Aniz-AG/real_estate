@@ -4,6 +4,7 @@ import { Property } from "@/models/propertyModel";
 import { cached } from "@/lib/cache";
 import { toPublicProperties } from "@/lib/publicProperty";
 import { getListingSettings } from "@/lib/listingSettings";
+import { sampleScope } from "@/lib/propertySearch";
 
 // Builder storefronts are read-heavy and change rarely (an admin edits a
 // builder or lists a new property occasionally), so a short server-side TTL
@@ -25,7 +26,11 @@ export default async function handler(req, res) {
   await connectDB();
 
   try {
-    const cacheKey = `builder:${id}:page:${pageNumber}`;
+    // Samples are filtered in the query, so whether they show is part of the key.
+    const listingSettings = await getListingSettings();
+    const samples = listingSettings.show_sample_listings ? "with-samples" : "no-samples";
+    const listed = { builder: id, status: "available", ...sampleScope(listingSettings) };
+    const cacheKey = `builder:${id}:page:${pageNumber}:${samples}`;
     const payload = await cached(cacheKey, TTL_MS, async () => {
       const builder = await Builder.findById(id).select(
         "name logo website description phone email is_premium city state",
@@ -34,14 +39,14 @@ export default async function handler(req, res) {
 
       const skip = (pageNumber - 1) * PAGE_SIZE;
       const [properties, total] = await Promise.all([
-        Property.find({ builder: id, status: "available" })
+        Property.find(listed)
           .select(
-            "title address photos price price_max price_text price_per_sqft price_unit bhk_type property_type usage_type possession_status is_project createdAt",
+            "title address photos price price_max price_text price_per_sqft price_unit bhk_type property_type usage_type possession_status is_project createdAt country is_sample",
           )
           .sort({ is_premium: -1, createdAt: -1 })
           .skip(skip)
           .limit(PAGE_SIZE),
-        Property.countDocuments({ builder: id, status: "available" }),
+        Property.countDocuments(listed),
       ]);
 
       return {
@@ -71,7 +76,7 @@ export default async function handler(req, res) {
     res.status(200).json({
       success: true,
       ...payload,
-      properties: toPublicProperties(payload.properties, await getListingSettings()),
+      properties: toPublicProperties(payload.properties, listingSettings),
     });
   } catch (error) {
     console.error("Error fetching builder storefront:", error);

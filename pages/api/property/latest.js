@@ -5,6 +5,8 @@ import { Builder } from '@/models/builderModel'; // Required for populate to wor
 import { literalRegExp } from '@/lib/sanitize';
 import { toPublicProperties } from '@/lib/publicProperty';
 import { getListingSettings } from '@/lib/listingSettings';
+import { publicScope } from '@/lib/propertySearch';
+import { countryFromRequest } from '@/lib/requestCountry';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -13,8 +15,9 @@ export default async function handler(req, res) {
         try {
             const { city, limit = 12 } = req.query;
 
-            // Build query filter
-            const filter = {};
+            // This country's listings only, no hidden samples.
+            const listingSettings = await getListingSettings();
+            const filter = publicScope(countryFromRequest(req), listingSettings);
             if (city) {
                 // Case-insensitive city search
                 filter['address.city'] = { $regex: literalRegExp(city, { exact: true }) };
@@ -23,14 +26,11 @@ export default async function handler(req, res) {
             // Capped: an unbounded ?limit= would dump the whole collection.
             const parsedLimit = Math.min(Math.max(parseInt(limit) || 12, 1), 50);
 
-            const [properties, listingSettings] = await Promise.all([
-                Property.find(filter)
-                    .sort({ createdAt: -1 })
-                    .limit(parsedLimit)
-                    .populate('uploaded_by', 'username email photo city state')
-                    .populate('builder'),
-                getListingSettings(),
-            ]);
+            const properties = await Property.find(filter)
+                .sort({ createdAt: -1 })
+                .limit(parsedLimit)
+                .populate('uploaded_by', 'username email photo city state')
+                .populate('builder');
 
             return res.status(200).json({
                 success: true,

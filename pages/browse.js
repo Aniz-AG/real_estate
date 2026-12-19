@@ -10,8 +10,10 @@ import { ProjectGridSkeleton } from "@/components/skeletons/ProjectCardSkeleton"
 import { ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { PRICE_UNIT_LABELS } from "@/lib/constants";
-import { searchProperties, setSelectedCity, INDIA_CITIES } from "@/redux/slices/propertySlice";
+import { searchProperties, setSelectedCity } from "@/redux/slices/propertySlice";
+import { DEFAULT_COUNTRY, normalizeCountryCode, resolveCountry } from "@/lib/countries";
+import { citiesFor } from "@/lib/countryCities";
+import { formatMoney } from "@/lib/money";
 import { rememberCity } from "@/lib/cityPreference";
 import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
 import Pagination from "@/components/ui/Pagination";
@@ -38,7 +40,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { userExist } from "@/redux/slices/userSlice";
 import { formatLabel, cn } from "@/lib/utils";
-import { displayPrice, possessionLabel, propertyArea, propertyHeadline, propertyLocation, usageLabel } from "@/lib/format";
+import {
+  displayPrice,
+  formatRate,
+  possessionLabel,
+  propertyArea,
+  propertyHeadline,
+  propertyLocation,
+  usageLabel,
+} from "@/lib/format";
 
 // Filter Options Data
 const FILTER_OPTIONS = {
@@ -98,6 +108,8 @@ const FILTER_OPTIONS = {
       { label: "₹5 Cr", value: "50000000" },
     ],
   },
+  // India's lists above are the ones browse has always used; another country's
+  // come from its budget_steps (see budgetOptionsFor).
   areaOptions: {
     min: [
       { label: "Min", value: "" },
@@ -245,6 +257,17 @@ const AMENITY_LABELS = FILTER_OPTIONS.amenities.reduce((acc, a) => {
 // sticky toolbar get painted under later sibling sections regardless of
 // z-index, so they live on <body> with their own z-index (the standard fix
 // Radix/MUI/Headless UI use for this class of bug).
+// Budget choices in the country's own currency, labelled like its prices.
+function budgetOptionsFor(country) {
+  if (country === DEFAULT_COUNTRY) return FILTER_OPTIONS.budgetOptions;
+  const steps = resolveCountry(country).budget_steps;
+  const toOptions = (values, emptyLabel) => [
+    { label: emptyLabel, value: "" },
+    ...values.map((v) => ({ label: formatMoney(v, country), value: String(v) })),
+  ];
+  return { min: toOptions(steps.min, "Min"), max: toOptions(steps.max, "Max") };
+}
+
 function DropdownPortal({ anchorRef, isOpen, align = "left", children }) {
   const [coords, setCoords] = useState(null);
 
@@ -453,7 +476,7 @@ function QuickView({ property, onOpenChange, isAuthenticated, onContactClick, is
               </div>
               {property.price_per_sqft > 0 && (
                 <p className="text-xs text-ink-muted tabular-nums">
-                  ₹{Number(property.price_per_sqft).toLocaleString("en-IN")}/{PRICE_UNIT_LABELS[property.price_unit] || "sq.ft"}
+                  {formatRate(property)}
                 </p>
               )}
             </div>
@@ -516,6 +539,13 @@ function QuickView({ property, onOpenChange, isAuthenticated, onContactClick, is
 export default function BrowseProperty() {
   const router = useRouter();
   const dispatch = useDispatch();
+  // ?country= scopes the search, budgets and cities (Phase 4 adds the
+  // country cookie and switcher). Listings still format in their own country.
+  const urlCountry = normalizeCountryCode(router.query.country);
+  const country = urlCountry || DEFAULT_COUNTRY;
+  const countryInfo = resolveCountry(country);
+  const budgetOptions = budgetOptionsFor(country);
+  const countryCities = citiesFor(country);
   const { properties, loading, selectedCity, hasMore, total } = useSelector((state) => state.property);
   const { isAuthenticated, user } = useSelector((state) => state.user);
   const [likedIds, setLikedIds] = useState(new Set());
@@ -615,16 +645,17 @@ export default function BrowseProperty() {
   const shouldShowBhkFilters = hasSelectedPropertyTypes && hasBhkTypes;
 
   // City counts for the "Explore other cities" chips.
+  // Of the country being browsed.
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/property/top-cities")
+    fetch(urlCountry ? `/api/property/top-cities?country=${urlCountry}` : "/api/property/top-cities")
       .then((res) => res.json())
       .then((data) => !cancelled && setTopCities(data?.cities || []))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [urlCountry]);
 
   useEffect(() => {
     if (user?.likes?.length) {
@@ -704,7 +735,11 @@ export default function BrowseProperty() {
     }
     urlPageRef.current = urlPage;
 
-    const cityFromQuery = query.city || selectedCity || "";
+    // The remembered city only applies inside its own country (Phase 4 keeps
+    // one per country).
+    const rememberedCity =
+      country === DEFAULT_COUNTRY || countryCities.some((c) => c.name === selectedCity) ? selectedCity : "";
+    const cityFromQuery = query.city || rememberedCity || "";
     const cityListFromQuery = cityFromQuery
       ? cityFromQuery
           .split(",")
@@ -777,9 +812,13 @@ export default function BrowseProperty() {
   // Listen for selectedCity changes from Redux (header dropdown)
   useEffect(() => {
     if (selectedCity && selectedCity !== prevSelectedCityRef.current) {
-      setFilters((prev) => ({ ...prev, cities: [selectedCity] }));
       prevSelectedCityRef.current = selectedCity;
+      // Only a city of the country being browsed (see rememberedCity above).
+      const inCountry = country === DEFAULT_COUNTRY || countryCities.some((c) => c.name === selectedCity);
+      if (inCountry) setFilters((prev) => ({ ...prev, cities: [selectedCity] }));
     }
+    // Keyed on the city only: a change of country reloads the page's query instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [selectedCity]);
 
   // Trigger search when cities change (after initial load)
@@ -877,7 +916,7 @@ export default function BrowseProperty() {
 
   const normalizeCity = (value) => (value || "").toString().trim().toLowerCase();
   const effectiveCities = filters.cities;
-  const displayCity = effectiveCities.length > 1 ? "Multiple Cities" : effectiveCities[0] || "India";
+  const displayCity = effectiveCities.length > 1 ? "Multiple Cities" : effectiveCities[0] || countryInfo.short_name;
   const matchesCity = (property) => {
     if (effectiveCities.length === 0) return true;
     const propCity = normalizeCity(property?.address?.city);
@@ -954,6 +993,9 @@ export default function BrowseProperty() {
       sort_by: sortBy,
       page: nextPage,
       limit: pageSize,
+      // Only when the URL names one, so the server's own default (and, from
+      // Phase 4, the country cookie) applies otherwise.
+      ...(urlCountry && { country: urlCountry }),
     };
     dispatch(searchProperties(searchFilters));
     if (nextPage === 1) fetchOtherCities(searchFilters);
@@ -1048,8 +1090,8 @@ export default function BrowseProperty() {
   };
 
   const getBudgetLabel = () => {
-    const minL = FILTER_OPTIONS.budgetOptions.min.find((o) => o.value === filters.minPrice)?.label;
-    const maxL = FILTER_OPTIONS.budgetOptions.max.find((o) => o.value === filters.maxPrice)?.label;
+    const minL = budgetOptions.min.find((o) => o.value === filters.minPrice)?.label;
+    const maxL = budgetOptions.max.find((o) => o.value === filters.maxPrice)?.label;
     if (filters.minPrice && filters.maxPrice) return `${minL} – ${maxL}`;
     if (filters.minPrice) return `${minL}+`;
     if (filters.maxPrice) return `Up to ${maxL}`;
@@ -1222,14 +1264,14 @@ export default function BrowseProperty() {
                 label="Minimum price"
                 value={filters.minPrice}
                 onChange={(e) => setFilters((prev) => ({ ...prev, minPrice: e.target.value }))}
-                options={FILTER_OPTIONS.budgetOptions.min}
+                options={budgetOptions.min}
               />
               <span className="text-xs text-ink-muted">to</span>
               <SelectField
                 label="Maximum price"
                 value={filters.maxPrice}
                 onChange={(e) => setFilters((prev) => ({ ...prev, maxPrice: e.target.value }))}
-                options={FILTER_OPTIONS.budgetOptions.max}
+                options={budgetOptions.max}
               />
             </div>
           ),
@@ -1573,7 +1615,7 @@ export default function BrowseProperty() {
                     />
                   </div>
                   <div className="max-h-64 overflow-y-auto">
-                    {INDIA_CITIES.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase()))
+                    {countryCities.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase()))
                       .slice(0, 100)
                       .map((city) => (
                         <button
@@ -1593,7 +1635,7 @@ export default function BrowseProperty() {
                           <span className="text-xs text-ink-muted">{city.state}</span>
                         </button>
                       ))}
-                    {INDIA_CITIES.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase())).length === 0 && (
+                    {countryCities.filter((city) => city.name.toLowerCase().includes(citySearch.toLowerCase())).length === 0 && (
                       <p className="px-3 py-3 text-sm text-ink-muted">No match — press Enter to add “{citySearch}”.</p>
                     )}
                   </div>
@@ -1673,7 +1715,7 @@ export default function BrowseProperty() {
                     ))}
                   </div>
                   <div className="mt-1 max-h-64 overflow-y-auto">
-                    {(budgetTab === "min" ? FILTER_OPTIONS.budgetOptions.min : FILTER_OPTIONS.budgetOptions.max).map((option) => {
+                    {(budgetTab === "min" ? budgetOptions.min : budgetOptions.max).map((option) => {
                       const on = (budgetTab === "min" ? filters.minPrice : filters.maxPrice) === option.value;
                       return (
                         <button

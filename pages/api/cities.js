@@ -1,4 +1,5 @@
-import { INDIA_CITIES } from '@/lib/indiaCities';
+import { citiesFor } from '@/lib/countryCities';
+import { countryFromRequest } from '@/lib/requestCountry';
 
 export default function handler(req, res) {
     if (req.method !== 'GET') {
@@ -7,15 +8,16 @@ export default function handler(req, res) {
 
     const query = (req.query?.query || '').toString().trim().toLowerCase();
     const limit = Math.min(parseInt(req.query?.limit || '50', 10), 100);
+    const cities = citiesFor(countryFromRequest(req));
 
     if (!query) {
         return res.status(200).json({
             success: true,
-            cities: INDIA_CITIES.slice(0, limit),
+            cities: cities.slice(0, limit),
         });
     }
 
-    const results = INDIA_CITIES.filter((city) =>
+    const results = cities.filter((city) =>
         `${city.name} ${city.state}`.toLowerCase().includes(query)
     ).slice(0, limit);
 

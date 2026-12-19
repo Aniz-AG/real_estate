@@ -4,6 +4,7 @@ import { User } from '@/models/userModel'; // Required for populate
 import { asString } from '@/lib/sanitize';
 import { toPublicProperties } from '@/lib/publicProperty';
 import { getListingSettings } from '@/lib/listingSettings';
+import { sampleScope } from '@/lib/propertySearch';
 
 export default async function handler(req, res) {
     await connectDB();
@@ -15,13 +16,17 @@ export default async function handler(req, res) {
     try {
         const { id } = req.query;
 
-        const properties = await Property.find({ uploaded_by: asString(id) })
+        const listingSettings = await getListingSettings();
+        const properties = await Property.find({
+            uploaded_by: asString(id),
+            ...sampleScope(listingSettings),
+        })
             .sort({ createdAt: -1 })
             .populate('uploaded_by', 'username email photo city state');
 
         res.status(200).json({
             success: true,
-            properties: toPublicProperties(properties, await getListingSettings()),
+            properties: toPublicProperties(properties, listingSettings),
             count: properties.length,
         });
     } catch (error) {

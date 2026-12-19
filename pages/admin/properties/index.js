@@ -31,6 +31,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import axios from "axios";
+import { formatMoneyFull } from "@/lib/money";
+import { DEFAULT_COUNTRY, resolveCountry } from "@/lib/countries";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Toast Component
@@ -229,13 +231,8 @@ export default function ManageProperties() {
     }
   };
 
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(price);
-  };
+  // In the listing's own currency (₹ for India, AED for the UAE).
+  const formatPrice = (price, country) => formatMoneyFull(price, country);
 
   if (!isAuthenticated || user?.role !== "admin") {
     return (
@@ -424,7 +421,17 @@ export default function ManageProperties() {
                             </span>
                           )}
                         </div>
-                        <div className="absolute top-3 left-3">
+                        <div className="absolute top-3 left-3 flex flex-wrap gap-1">
+                          {property.country && property.country !== DEFAULT_COUNTRY && (
+                            <span className="px-2 py-1 rounded-full text-xs font-semibold bg-white text-gray-900">
+                              {resolveCountry(property.country).short_name}
+                            </span>
+                          )}
+                          {property.is_sample && (
+                            <span className="px-2 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
+                              Sample
+                            </span>
+                          )}
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${
                               property.usage_type === "sale"
@@ -439,7 +446,7 @@ export default function ManageProperties() {
                         </div>
                         <div className="absolute bottom-3 left-3 right-3">
                           <p className="text-white font-bold text-lg truncate">
-                            {formatPrice(property.price)}
+                            {formatPrice(property.price, property.country)}
                           </p>
                         </div>
                       </div>

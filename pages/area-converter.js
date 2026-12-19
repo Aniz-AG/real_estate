@@ -1,16 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/router";
 import { motion } from "framer-motion";
 import { ArrowRightLeft } from "lucide-react";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import { cn } from "@/lib/utils";
 
-import { ALL_UNITS, formatAreaValue as formatValue } from "@/lib/areaUnits";
+import { ALL_UNITS, areaDefaults, formatAreaValue } from "@/lib/areaUnits";
+import { normalizeCountryCode } from "@/lib/countries";
 
 const EASE = [0.22, 1, 0.36, 1];
 
-// Quick references; clicking one loads "1 <unit>" into the converter.
-const POPULAR = ["bigha", "acre", "hectare", "biswa", "guntha", "sqyd"];
 
 const fieldClass =
   "h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ink";
@@ -18,9 +18,21 @@ const fieldClass =
 const unitLabel = (value) => ALL_UNITS.find((u) => u.value === value)?.label || value;
 
 export default function AreaConverter() {
+  // ?country= picks the default units (Phase 4 adds the country cookie).
+  const router = useRouter();
+  const units = areaDefaults(normalizeCountryCode(router.query.country));
+  const formatValue = (value, maxDigits) => formatAreaValue(value, maxDigits, units.locale);
+  // Quick references; clicking one loads "1 <unit>" into the converter.
+  const POPULAR = units.popular;
+
   const [fromUnit, setFromUnit] = useState("sqft");
-  const [toUnit, setToUnit] = useState("acre");
+  const [toUnit, setToUnit] = useState(units.to);
   const [inputValue, setInputValue] = useState("1000");
+
+  // The query is only known after hydration: apply its default "to" unit then.
+  useEffect(() => {
+    if (router.isReady) setToUnit(units.to);
+  }, [router.isReady, units.to]);
 
   const conversion = useMemo(() => {
     const value = parseFloat(inputValue);

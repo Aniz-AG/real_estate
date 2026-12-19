@@ -4,6 +4,8 @@ import { Builder } from "@/models/builderModel";
 import { literalRegExp } from "@/lib/sanitize";
 import { toPublicProperties } from "@/lib/publicProperty";
 import { getListingSettings } from "@/lib/listingSettings";
+import { publicScope } from "@/lib/propertySearch";
+import { countryFromRequest } from "@/lib/requestCountry";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -17,9 +19,13 @@ export default async function handler(req, res) {
   try {
     const { city, limit = 10 } = req.query;
     const parsedLimit = Math.min(parseInt(limit) || 10, 20);
+    const listingSettings = await getListingSettings();
 
-    // Build query
-    const baseQuery = { status: "available" };
+    // Build query: this country's listings only, no hidden samples.
+    const baseQuery = {
+      status: "available",
+      ...publicScope(countryFromRequest(req), listingSettings),
+    };
     if (city) {
       baseQuery["address.city"] = { $regex: literalRegExp(city) };
     }
@@ -58,8 +64,6 @@ export default async function handler(req, res) {
       .select("-description -amenities")
       .populate("uploaded_by", "username phone")
       .populate("builder");
-
-    const listingSettings = await getListingSettings();
 
     res.status(200).json({
       success: true,

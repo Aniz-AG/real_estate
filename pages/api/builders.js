@@ -1,5 +1,10 @@
 import { connectDB } from "@/lib/db";
 import { Builder } from "@/models/builderModel";
+import { Property } from "@/models/propertyModel";
+import { DEFAULT_COUNTRY } from "@/lib/countries";
+import { getListingSettings } from "@/lib/listingSettings";
+import { publicScope } from "@/lib/propertySearch";
+import { countryFromRequest } from "@/lib/requestCountry";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -12,7 +17,21 @@ export default async function handler(req, res) {
 
   try {
     const { city } = req.query;
-    const filter = { "logo.url": { $exists: true, $ne: "" } };
+
+    // Builders carry no country, and every existing one is Indian, so India
+    // lists them all as before. Elsewhere, only builders with a visible
+    // listing in that country.
+    const country = countryFromRequest(req);
+    let inCountry = {};
+    if (country !== DEFAULT_COUNTRY) {
+      const ids = await Property.distinct("builder", {
+        ...publicScope(country, await getListingSettings()),
+        builder: { $ne: null },
+      });
+      inCountry = { _id: { $in: ids } };
+    }
+
+    const filter = { "logo.url": { $exists: true, $ne: "" }, ...inCountry };
     if (city) {
       filter.city = new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
     }
@@ -30,7 +49,7 @@ export default async function handler(req, res) {
     let scoped = Boolean(city);
     if (city && builders.length < MIN_CITY_MATCHES) {
       scoped = false;
-      builders = await Builder.find({ "logo.url": { $exists: true, $ne: "" } })
+      builders = await Builder.find({ "logo.url": { $exists: true, $ne: "" }, ...inCountry })
         .select("name logo website is_premium city")
         .sort({ is_premium: -1, name: 1 });
     }

@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+/*
+ * Sample UAE listings (docs/REVAMP_PLAN.md §1.6), so the UAE pages can be
+ * previewed before real listings exist.
+ *
+ *   node scripts/seed/uae-sample-listings.mjs --photos=<file.json>           dry run (default)
+ *   node scripts/seed/uae-sample-listings.mjs --photos=<file.json> --apply   insert
+ *   node scripts/seed/uae-sample-listings.mjs --remove [--apply]             delete every sample
+ *
+ * Options
+ *   --uri=<mongodb uri>     Database to use. Default: MONGO_URI from the environment or .env.
+ *   --confirm=<db name>     Required with --apply when the host isn't this machine,
+ *                           e.g. --confirm=realestate for production.
+ *   --photos=<file.json>    Photos per listing: { "<key>": ["https://…", …], … } with the
+ *                           keys listed by a dry run. Only photos we are licensed to use,
+ *                           already uploaded (e.g. to Cloudinary). Required for a remote
+ *                           database.
+ *   --placeholder-photos    Use the site's placeholder image instead. This machine only.
+ *   --owner=<user id>       Who the listings are "uploaded by". Default: the first admin.
+ *
+ * Safety
+ *   - Every listing is is_sample: true and country: "AE". Public pages hide samples
+ *     unless Admin → Settings → "Show sample listings" is on, and badge them when shown.
+ *   - Idempotent: a sample whose title already exists is skipped.
+ *   - Inserted _ids are saved to scripts/migrations/out/<timestamp>-<db>-uae-samples.json.
+ *   - --remove deletes only { is_sample: true, country: "AE" }; nothing else is touched.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import mongoose from "mongoose";
+
+// The repo's .js files are ES modules in a package without "type": "module";
+// Node loads them fine but warns about each one. Keep every other warning.
+const defaultWarningListeners = process.listeners("warning");
+process.removeAllListeners("warning");
+process.on("warning", (w) => {
+  if (w.code !== "MODULE_TYPELESS_PACKAGE_JSON") for (const l of defaultWarningListeners) l(w);
+});
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const OUT_DIR = path.join(ROOT, "scripts", "migrations", "out");
+// The site's own placeholder (public/placeholder.svg); local previews only.
+const PLACEHOLDER = "/placeholder.svg";
+
+// ---------------------------------------------------------------- arguments
+const args = Object.fromEntries(
+  process.argv.slice(2).map((a) => {
+    const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+    if (!m) fail(`Unknown argument: ${a}`);
+    return [m[1], m[2] ?? true];
+  }),
+);
+const known = new Set(["apply", "uri", "confirm", "photos", "placeholder-photos", "owner", "remove", "dry-run"]);
+for (const k of Object.keys(args)) if (!known.has(k)) fail(`Unknown option --${k}`);
+const APPLY = Boolean(args.apply) && !args["dry-run"];
+
+function fail(msg) {
+  console.error(`\n✖ ${msg}\n`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------- connection
+function resolveUri() {
+  if (typeof args.uri === "string") return args.uri;
+  if (!process.env.MONGO_URI) {
+    const envFile = path.join(ROOT, ".env");
+    if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+  }
+  if (!process.env.MONGO_URI) fail("No database: pass --uri=… or set MONGO_URI.");
+  return process.env.MONGO_URI;
+}
+
+// Hosts only, never credentials.
+function describeUri(uri) {
+  const afterScheme = uri.replace(/^mongodb(\+srv)?:\/\//, "");
+  const hostPart = afterScheme.replace(/^[^@/]*@/, "").split("/")[0].split("?")[0];
+  return hostPart.split(",").map((h) => h.replace(/:\d+$/, ""));
+}
+const isLocalHost = (h) => ["localhost", "127.0.0.1", "::1", "[::1]"].includes(h);
+
+// ---------------------------------------------------------------- the listings
+// Prices in AED, areas in sq.ft. Illustrative figures, not offers.
+const SAMPLES = [
+  {
+    key: "dubai-marina",
+    title: "Marina-view 2 BHK apartment",
+    address: { property_address: "Marina Walk, Dubai Marina", locality: "Dubai Marina", city: "Dubai", state: "Dubai" },
+    property_type: "apartment", bhk_type: "2 BHK", nums_bedrooms: 2, nums_bathrooms: 3,
+    price: 2450000, covered_area: 1320, usage_type: "sale", possession_status: "ready_to_move", furnishing: "semi_furnished",
+  },
+  {
+    key: "downtown-dubai",
+    title: "1 BHK apartment near the Burj Khalifa",
+    address: { property_address: "Sheikh Mohammed bin Rashid Blvd, Downtown Dubai", locality: "Downtown Dubai", city: "Dubai", state: "Dubai" },
+    property_type: "apartment", bhk_type: "1 BHK", nums_bedrooms: 1, nums_bathrooms: 2,
+    price: 1850000, covered_area: 860, usage_type: "sale", possession_status: "ready_to_move", furnishing: "furnished",
+  },
+  {
+    key: "jvc-townhouse",
+    title: "3 BHK townhouse in Jumeirah Village Circle",
+    address: { property_address: "District 12, Jumeirah Village Circle", locality: "Jumeirah Village Circle", city: "Dubai", state: "Dubai" },
+    property_type: "townhouse", bhk_type: "3 BHK", nums_bedrooms: 3, nums_bathrooms: 4,
+    price: 2900000, covered_area: 2150, usage_type: "sale", possession_status: "under_construction", furnishing: "unfurnished",
+  },
+  {
+    key: "palm-jumeirah",
+    title: "5 BHK beachfront villa on Palm Jumeirah",
+    address: { property_address: "Frond G, Palm Jumeirah", locality: "Palm Jumeirah", city: "Dubai", state: "Dubai" },
+    property_type: "villa", bhk_type: "5 BHK", nums_bedrooms: 5, nums_bathrooms: 6,
+    price: 28000000, covered_area: 7200, usage_type: "sale", possession_status: "ready_to_move", furnishing: "furnished",
+  },
+  {
+    key: "saadiyat-island",
+    title: "3 BHK apartment on Saadiyat Island",
+    address: { property_address: "Saadiyat Cultural District", locality: "Saadiyat Island", city: "Abu Dhabi", state: "Abu Dhabi" },
+    property_type: "apartment", bhk_type: "3 BHK", nums_bedrooms: 3, nums_bathrooms: 4,
+    price: 4200000, covered_area: 2050, usage_type: "sale", possession_status: "under_construction", furnishing: "unfurnished",
+  },
+  {
+    key: "sharjah-al-majaz",
+    title: "2 BHK apartment for rent in Al Majaz",
+    address: { property_address: "Al Majaz Waterfront, Al Majaz", locality: "Al Majaz", city: "Sharjah", state: "Sharjah" },
+    property_type: "apartment", bhk_type: "2 BHK", nums_bedrooms: 2, nums_bathrooms: 2,
+    price: 65000, covered_area: 1150, usage_type: "rent", possession_status: "ready_to_move", furnishing: "unfurnished",
+  },
+];
+
+const DESCRIPTION =
+  "This is a sample listing that shows how UAE properties appear on VSK Estates. " +
+  "It is not a real property on offer. Prices are in AED and indicative only.";
+
+function photosFor(sample, photoMap) {
+  if (photoMap) {
+    const urls = photoMap[sample.key];
+    if (!Array.isArray(urls) || urls.length === 0) fail(`--photos has no photos for "${sample.key}".`);
+    return urls.map((url, i) => {
+      if (!/^https:\/\//.test(url)) fail(`Photo for "${sample.key}" is not an https URL: ${url}`);
+      // A Cloudinary URL carries its public_id after /upload/(v123/); anything else gets a stable stand-in.
+      const m = url.match(/\/upload\/(?:v\d+\/)?(.+?)\.[a-z0-9]+$/i);
+      return { public_id: m ? m[1] : `samples/uae/${sample.key}-${i + 1}`, url };
+    });
+  }
+  return [{ public_id: `samples/uae/${sample.key}-placeholder`, url: PLACEHOLDER }];
+}
+
+function table(rows) {
+  const w = Math.max(...rows.map(([k]) => k.length));
+  for (const [k, v] of rows) console.log(`  ${k.padEnd(w)}  ${v}`);
+}
+
+// ---------------------------------------------------------------- main
+async function main() {
+  const uri = resolveUri();
+  const hosts = describeUri(uri);
+  const local = hosts.every(isLocalHost);
+
+  mongoose.set("autoIndex", false);
+  mongoose.set("autoCreate", false);
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000, family: 4 });
+  const dbName = mongoose.connection.name;
+
+  console.log(`\nDatabase: ${dbName} on ${hosts.join(", ")}${local ? " (this machine)" : ""}`);
+  console.log(`Mode:     ${APPLY ? "APPLY (writes)" : "dry run (no writes)"}${args.remove ? ", remove samples" : ""}`);
+
+  if (APPLY && !local && args.confirm !== dbName) {
+    fail(`Writing to a remote database needs --confirm=${dbName}.`);
+  }
+
+  const { Property } = await import(pathToFileURL(path.join(ROOT, "models", "propertyModel.js")).href);
+  const { User } = await import(pathToFileURL(path.join(ROOT, "models", "userModel.js")).href);
+  const SAMPLE_FILTER = { is_sample: true, country: "AE" };
+
+  // ---- remove
+  if (args.remove) {
+    const existing = await Property.find(SAMPLE_FILTER).select("title address.city").lean();
+    console.log(`\nSample UAE listings found: ${existing.length}`);
+    for (const p of existing) console.log(`  - ${p.title} (${p.address?.city}) ${p._id}`);
+    if (APPLY && existing.length) {
+      const { deletedCount } = await Property.deleteMany({ _id: { $in: existing.map((p) => p._id) }, ...SAMPLE_FILTER });
+      console.log(`\nDeleted ${deletedCount}.`);
+    } else if (existing.length) {
+      console.log("\nDry run: nothing deleted. Add --apply to delete them.");
+    }
+    return;
+  }
+
+  // ---- photos
+  let photoMap = null;
+  if (typeof args.photos === "string") {
+    photoMap = JSON.parse(fs.readFileSync(path.resolve(args.photos), "utf8"));
+  } else if (args["placeholder-photos"]) {
+    if (!local) fail("--placeholder-photos is for this machine only; give --photos=<file.json> for a remote database.");
+  } else {
+    console.log(`\nPhoto keys for --photos: ${SAMPLES.map((s) => s.key).join(", ")}`);
+    fail("Give --photos=<file.json> (licensed photos), or --placeholder-photos on this machine.");
+  }
+
+  // ---- owner
+  const owner = typeof args.owner === "string"
+    ? await User.findById(args.owner).select("username role").lean()
+    : await User.findOne({ role: "admin" }).sort({ createdAt: 1 }).select("username role").lean();
+  if (!owner) fail(args.owner ? `No user ${args.owner}.` : "No admin user found; pass --owner=<user id>.");
+  console.log(`Owner:    ${owner.username || "(no name)"} (${owner._id}, ${owner.role})`);
+
+  // ---- plan
+  const existingTitles = new Set(
+    (await Property.find({ ...SAMPLE_FILTER, title: { $in: SAMPLES.map((s) => s.title) } }).select("title").lean()).map((p) => p.title),
+  );
+  const toInsert = SAMPLES.filter((s) => !existingTitles.has(s.title));
+  console.log("");
+  table(SAMPLES.map((s) => [s.key, `${existingTitles.has(s.title) ? "exists, skip" : "insert"} · ${s.address.city} · AED ${s.price.toLocaleString("en-AE")}`]));
+
+  const docs = toInsert.map(({ key, ...s }) => {
+    const photos = photosFor({ key, ...s }, photoMap);
+    return new Property({
+      ...s,
+      address: { ...s.address, pincode: "" },
+      square_feet: s.covered_area,
+      property_category: "residential",
+      price_unit: "sqft",
+      description: DESCRIPTION,
+      status: "available",
+      posted_by_type: "agent",
+      photos,
+      has_photos: photos.length > 0,
+      country: "AE",
+      is_sample: true,
+      show_rera: false,
+      uploaded_by: owner._id,
+    });
+  });
+  // Validate everything before writing anything.
+  for (const d of docs) await d.validate();
+  console.log(`\nValidated ${docs.length} new listing${docs.length === 1 ? "" : "s"}.`);
+
+  if (!APPLY) {
+    console.log("Dry run: nothing written. Add --apply to insert.");
+    return;
+  }
+  if (!docs.length) {
+    console.log("Nothing to insert.");
+    return;
+  }
+  const inserted = await Property.insertMany(docs, { ordered: true });
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const file = path.join(OUT_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")}-${dbName}-uae-samples.json`);
+  fs.writeFileSync(file, JSON.stringify(inserted.map((d) => String(d._id)), null, 2));
+  console.log(`Inserted ${inserted.length}. Ids saved to ${path.relative(ROOT, file)}.`);
+  console.log("They stay hidden from visitors until Admin → Settings → \"Show sample listings\" is on.");
+}
+
+main()
+  .catch((e) => {
+    const msg = String(e?.message || e).replace(/mongodb(\+srv)?:\/\/[^\s"']+/g, "mongodb://***");
+    console.error(`\n✖ ${e?.name || "Error"}: ${msg}\n`);
+    process.exitCode = 1;
+  })
+  .finally(() => mongoose.disconnect());

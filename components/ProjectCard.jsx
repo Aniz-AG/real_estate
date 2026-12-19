@@ -3,6 +3,7 @@ import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { ArrowUpRight, Building2, MapPin } from "lucide-react";
 import { cn, formatLabel } from "@/lib/utils";
 import { displayPrice, possessionLabel, propertyLocation } from "@/lib/format";
+import { SampleBadge } from "@/components/property/PropertyCard";
 
 const BuilderMark = ({ logoUrl, name, dark }) => (
   <span
@@ -86,6 +87,7 @@ export default function ProjectCard({ project, variant = "row" }) {
     <div className="min-w-0">
       <p className="text-[11px] uppercase tracking-[0.16em] text-ink-muted">Price</p>
       <p className="truncate text-lg font-bold text-ink tabular-nums">{price}</p>
+      <SampleBadge property={project} className="mt-1" />
     </div>
   );
 

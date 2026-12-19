@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Home as HomeIcon, IndianRupee, MapPin, Search, X } from "lucide-react";
-import { TOP_CITIES, INDIA_CITIES } from "@/redux/slices/propertySlice";
+import { Banknote, ChevronDown, Home as HomeIcon, IndianRupee, MapPin, Search, X } from "lucide-react";
+import { TOP_CITIES } from "@/redux/slices/propertySlice";
+import { DEFAULT_COUNTRY, resolveCountry } from "@/lib/countries";
+import { citiesFor } from "@/lib/countryCities";
+import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /*
@@ -59,35 +62,16 @@ const sizeUnits = [
 
 const sizeOptions = ["", "200", "300", "400", "500", "1000", "1500", "2000", "3000", "4000", "5000"];
 
-const budgetOptions = {
-  min: [
-    { label: "Min", value: "" },
-    { label: "₹5 Lac", value: "500000" },
-    { label: "₹10 Lac", value: "1000000" },
-    { label: "₹20 Lac", value: "2000000" },
-    { label: "₹30 Lac", value: "3000000" },
-    { label: "₹40 Lac", value: "4000000" },
-    { label: "₹50 Lac", value: "5000000" },
-    { label: "₹60 Lac", value: "6000000" },
-    { label: "₹70 Lac", value: "7000000" },
-    { label: "₹80 Lac", value: "8000000" },
-    { label: "₹90 Lac", value: "9000000" },
-    { label: "₹1 Cr", value: "10000000" },
-  ],
-  max: [
-    { label: "Max", value: "" },
-    { label: "₹10 Lac", value: "1000000" },
-    { label: "₹20 Lac", value: "2000000" },
-    { label: "₹30 Lac", value: "3000000" },
-    { label: "₹50 Lac", value: "5000000" },
-    { label: "₹75 Lac", value: "7500000" },
-    { label: "₹1 Cr", value: "10000000" },
-    { label: "₹1.5 Cr", value: "15000000" },
-    { label: "₹2 Cr", value: "20000000" },
-    { label: "₹3 Cr", value: "30000000" },
-    { label: "₹5 Cr", value: "50000000" },
-  ],
-};
+// Budget choices from the country's budget_steps, labelled like its prices
+// (India: "₹5 Lac" … "₹5 Cr", the same lists as before).
+function budgetOptionsFor(country) {
+  const steps = resolveCountry(country).budget_steps;
+  const toOptions = (values, emptyLabel) => [
+    { label: emptyLabel, value: "" },
+    ...values.map((v) => ({ label: formatMoney(v, country), value: String(v) })),
+  ];
+  return { min: toOptions(steps.min, "Min"), max: toOptions(steps.max, "Max") };
+}
 
 const panelMotion = {
   initial: { opacity: 0, y: 8 },
@@ -132,8 +116,14 @@ function SectionToggle({ label, open, onClick }) {
   );
 }
 
-export default function HeroSearch({ activeTab, selectedCity, className }) {
+// `country`: which country's budgets and cities to offer (India unless told;
+// Phase 4 passes the visitor's country).
+export default function HeroSearch({ activeTab, selectedCity, className, country = DEFAULT_COUNTRY }) {
   const router = useRouter();
+  const budgetOptions = budgetOptionsFor(country);
+  const countryCities = citiesFor(country);
+  const quickCities = country === DEFAULT_COUNTRY ? TOP_CITIES : countryCities.slice(0, 6);
+  const BudgetIcon = resolveCountry(country).currency.code === "INR" ? IndianRupee : Banknote;
 
   const [locationInput, setLocationInput] = useState("");
   const [selectedLocations, setSelectedLocations] = useState([]);
@@ -148,7 +138,7 @@ export default function HeroSearch({ activeTab, selectedCity, className }) {
   const [minBudget, setMinBudget] = useState("");
   const [maxBudget, setMaxBudget] = useState("");
   const [budgetTab, setBudgetTab] = useState("min");
-  const [citySuggestions, setCitySuggestions] = useState(INDIA_CITIES);
+  const [citySuggestions, setCitySuggestions] = useState(countryCities);
   const [expandedSections, setExpandedSections] = useState({
     residential: true,
     bhk: true,
@@ -204,11 +194,11 @@ export default function HeroSearch({ activeTab, selectedCity, className }) {
   useEffect(() => {
     const term = locationInput.trim().toLowerCase();
     if (!term) {
-      setCitySuggestions(INDIA_CITIES);
+      setCitySuggestions(countryCities);
       return;
     }
-    setCitySuggestions(INDIA_CITIES.filter((city) => `${city.name} ${city.state}`.toLowerCase().includes(term)));
-  }, [locationInput]);
+    setCitySuggestions(countryCities.filter((city) => `${city.name} ${city.state}`.toLowerCase().includes(term)));
+  }, [locationInput, countryCities]);
 
   const handleAddLocation = (location) => {
     if (!selectedLocations.includes(location)) setSelectedLocations([...selectedLocations, location]);
@@ -256,6 +246,8 @@ export default function HeroSearch({ activeTab, selectedCity, className }) {
       if (normalizedMaxArea) params.set("maxArea", normalizedMaxArea);
       params.set("areaUnit", sizeUnit);
     }
+
+    if (country !== DEFAULT_COUNTRY) params.set("country", country);
 
     const destination = activeTab === "buy" ? "/browse" : "/new-projects";
     router.push(`${destination}?${params.toString()}`);
@@ -331,7 +323,7 @@ export default function HeroSearch({ activeTab, selectedCity, className }) {
             <motion.div {...panelMotion} className={cn(panelClass, "w-full md:w-[460px]")}>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Popular cities</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {TOP_CITIES.map((city) => (
+                {quickCities.map((city) => (
                   <Chip
                     key={city.name}
                     active={selectedLocations.includes(city.name)}
@@ -505,7 +497,7 @@ export default function HeroSearch({ activeTab, selectedCity, className }) {
           className={fieldBtn}
           aria-expanded={showBudgetDropdown}
         >
-          <IndianRupee className="h-5 w-5 shrink-0 text-ink-muted" />
+          <BudgetIcon className="h-5 w-5 shrink-0 text-ink-muted" />
           <span className="min-w-0 flex-1">
             <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">Budget</span>
             <span className="block truncate text-[15px] font-medium text-ink tabular-nums">{getBudgetLabel()}</span>

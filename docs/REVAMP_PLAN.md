@@ -1,6 +1,6 @@
 # Revamp plan: six client features
 
-Branch: `revamp` (never merged into `main`). Status: **approved (decisions in §3 are locked in). Phases 0, 6 and 1 are live (backfill applied on production). Phase 2 is built on `revamp-p2-rera`, awaiting approval.**
+Branch: `revamp` (never merged into `main`). Status: **approved (decisions in §3 are locked in). Phases 0, 6, 1 and 2 are live (backfill applied on production). Phase 3 is built on `revamp-p3-country`, awaiting approval.**
 Date: 2026-12-19. Based on a read of the current `revamp` code and `docs/PROJECT_AUDIT.md`. Nothing in the application has been changed for this plan.
 
 ---
@@ -184,6 +184,13 @@ P7 AI concierge: after P3 (needs the country-scoped search library)
   - `/browse?country=AE` shows only UAE listings in AED.
   - India prices render character-for-character as before (spot-check 10 listings against production).
   - Searches with every filter combination still return the same India results as before (compare counts for 5 saved filter sets).
+- **As built (notes):**
+  - Country comes from `?country=` (or `country` in the search body), else the `vsk_country` cookie, else IN (`lib/requestCountry.js`). Nothing sets the cookie yet; that is Phase 4.
+  - Sample listings: every public query also excludes `is_sample` unless Settings → "Show sample listings" is on (new admin switch); a hidden sample's page is a 404; shown samples carry a "Sample listing" badge. The serializer drops hidden samples as a safety net and sends `is_sample` only when true.
+  - `api/builders.js`: builders have no country; India lists them all as before, other countries list builders with a visible listing there.
+  - `top-cities` now breaks count ties by city name (the old tie order was arbitrary and changed with the new `$match`).
+  - `/api/countries` lists only active countries, so it returns India alone until Phase 4 switches the UAE on.
+  - **Deferred:** `next-sitemap.config.js`. The sitemap has no property URLs for any country today, and its `siteUrl` falls back to `http://localhost:3000` because `NEXT_PUBLIC_SITE_URL` isn't set (a pre-existing bug). UAE URLs wait for real UAE listings. The Navbar's ₹ budget links move to Phase 4 with the switcher.
 
 ### Phase 4: Country detection and switcher (Feature 4)
 
