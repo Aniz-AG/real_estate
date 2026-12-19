@@ -12,6 +12,8 @@ import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescrip
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { PRICE_UNIT_LABELS } from "@/lib/constants";
 import { searchProperties, setSelectedCity, INDIA_CITIES } from "@/redux/slices/propertySlice";
+import { rememberCity } from "@/lib/cityPreference";
+import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
 import {
   MapPin,
   Search,
@@ -580,6 +582,9 @@ export default function BrowseProperty() {
   const [showAllAmenities, setShowAllAmenities] = useState(false);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [selectedPropertyContact, setSelectedPropertyContact] = useState(null);
+  const [explore, setExplore] = useState({ listings: [], loading: false });
+  const [topCities, setTopCities] = useState([]);
+  const exploreReq = useRef(0);
   const dropdownRef = useRef(null);
   const cityAnchorRef = useRef(null);
   const propertyTypeAnchorRef = useRef(null);
@@ -600,6 +605,18 @@ export default function BrowseProperty() {
     hasSelectedPropertyTypes && selectedPropertyTypes.every((type) => !LAND_PROPERTY_TYPES.has(type));
   const areaLabel = hasOnlyLandTypes ? "Plot area (sqft)" : hasOnlyBuiltTypes ? "Covered area (sqft)" : "Area (sqft)";
   const shouldShowBhkFilters = hasSelectedPropertyTypes && hasBhkTypes;
+
+  // City counts for the "Explore other cities" chips.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/property/top-cities")
+      .then((res) => res.json())
+      .then((data) => !cancelled && setTopCities(data?.cities || []))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (user?.likes?.length) {
@@ -706,15 +723,12 @@ export default function BrowseProperty() {
 
     setFilters((prev) => ({ ...prev, ...newFilters }));
 
-    // Sync redux selectedCity with URL city
-    if (cityListFromQuery.length > 0 && cityListFromQuery[0] !== selectedCity) {
-      dispatch(setSelectedCity(cityListFromQuery[0]));
-    }
     // A city in the URL is an explicit choice: persist it, so the app-level
-    // restore of an older saved city can't override the link that was opened.
-    if (query.city && cityListFromQuery[0] && typeof window !== "undefined") {
-      localStorage.setItem("selectedCity", cityListFromQuery[0]);
-      localStorage.removeItem("cityIsAutoFallback");
+    // restore of a saved or account city can't override the link that was opened.
+    if (query.city && cityListFromQuery[0]) {
+      rememberCity(dispatch, cityListFromQuery[0], "manual");
+    } else if (cityListFromQuery.length > 0 && cityListFromQuery[0] !== selectedCity) {
+      dispatch(setSelectedCity(cityListFromQuery[0]));
     }
 
     // Mark that we need to trigger search after state updates
@@ -841,6 +855,44 @@ export default function BrowseProperty() {
   const visibleProperties = (effectiveCities.length > 0 ? properties?.filter(matchesCity) : properties) || [];
   const visibleCount = visibleProperties.length;
 
+  // Same filters, every city: feeds "Explore other cities" under the visitor's
+  // own city. A read-only search kept out of Redux so it can't replace the
+  // main results; the selected cities are filtered out where it's shown.
+  const fetchOtherCities = async (searchFilters) => {
+    const reqId = ++exploreReq.current;
+    if (!searchFilters.city) {
+      setExplore({ listings: [], loading: false });
+      return;
+    }
+    setExplore((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch("/api/property/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...searchFilters, city: "", page: 1, limit: 24 }),
+      });
+      const data = await res.json();
+      if (reqId !== exploreReq.current) return;
+      setExplore({ listings: data?.properties || [], loading: false });
+    } catch {
+      if (reqId === exploreReq.current) setExplore({ listings: [], loading: false });
+    }
+  };
+
+  const renderExploreCard = (property) =>
+    activeTab === "projects" ? (
+      <ProjectCard project={property} variant={viewMode === "grid" ? "tile" : "row"} />
+    ) : (
+      <ListingCard
+        property={property}
+        layout={viewMode}
+        isLiked={likedIds.has(property._id)}
+        onLike={(e) => handleLikeToggle(e, property._id)}
+      />
+    );
+
+  const pickCity = (city) => router.push({ pathname: "/browse", query: { ...router.query, city } });
+
   const handleSearch = async (nextPage = page) => {
     const shouldApplyBhkFilter = shouldShowBhkFilters;
     const searchFilters = {
@@ -871,6 +923,7 @@ export default function BrowseProperty() {
       limit: pageSize,
     };
     dispatch(searchProperties(searchFilters));
+    if (nextPage === 1) fetchOtherCities(searchFilters);
     setHasSearched(true);
     setMobileFiltersOpen(false);
     setOpenDropdown(null);
@@ -1763,6 +1816,37 @@ export default function BrowseProperty() {
                   ))}
                 </div>
               )
+            ) : visibleCount === 0 && effectiveCities.length > 0 ? (
+              <div>
+                <CityEmptyState
+                  city={displayCity === "Multiple Cities" ? effectiveCities.join(", ") : displayCity}
+                  filtered={activeFilters > 0}
+                  stacked
+                  onShowAll={() => setFilters((prev) => ({ ...prev, cities: [] }))}
+                />
+                {activeFilters > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAndSearch}
+                    className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-ink underline-offset-4 hover:underline"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Reset filters in {displayCity}
+                  </button>
+                )}
+                <ExploreOtherCities
+                  className="mt-12"
+                  cities={topCities}
+                  excludeCities={effectiveCities}
+                  listings={explore.listings}
+                  loading={explore.loading}
+                  onPickCity={pickCity}
+                  limit={6}
+                  gridClassName={viewMode === "grid" ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"}
+                  title={activeFilters > 0 ? "Matches in other cities" : "Live now in other cities"}
+                  renderCard={renderExploreCard}
+                />
+              </div>
             ) : visibleCount === 0 ? (
               <div className="rounded-panel border border-line bg-white p-8 text-center sm:p-12">
                 <Building2 className="mx-auto h-10 w-10 text-ink-muted" />
@@ -1900,6 +1984,22 @@ export default function BrowseProperty() {
                     </button>
                   </div>
                 </div>
+
+                {effectiveCities.length > 0 && (
+                  <ExploreOtherCities
+                    className="mt-16"
+                    cities={topCities}
+                    excludeCities={effectiveCities}
+                    listings={explore.listings}
+                    loading={explore.loading}
+                    onPickCity={pickCity}
+                    limit={viewMode === "grid" ? 3 : 4}
+                    gridClassName={viewMode === "grid" ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"}
+                    title="Explore other cities"
+                    intro={`More that fits your filters, outside ${displayCity}.`}
+                    renderCard={renderExploreCard}
+                  />
+                )}
               </>
             )}
           </div>

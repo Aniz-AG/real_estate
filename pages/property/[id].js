@@ -17,7 +17,10 @@ import {
   Share2,
   Car,
   Zap,
-  Shield,
+  ShieldCheck,
+  FireExtinguisher,
+  Recycle,
+  Wrench,
   Waves,
   Dumbbell,
   Building2,
@@ -27,7 +30,6 @@ import {
   Droplets,
   CloudRain,
   Radio,
-  Users,
   ShoppingCart,
   Hospital,
   GraduationCap,
@@ -55,33 +57,94 @@ import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
 import { displayPrice, possessionLabel, propertyHeadline } from "@/lib/format";
 import { ALL_UNITS, formatAreaValue } from "@/lib/areaUnits";
 import { userExist } from "@/redux/slices/userSlice";
+import { EASE, MaskLines, Reveal, VIEWPORT, staggerChild, staggerParent } from "@/components/motion/Reveal";
 
-const EASE = [0.22, 1, 0.36, 1];
-
-const AMENITIES = [
-  ["reserved_parking", "Reserved Parking", Car],
-  ["visitor_parking", "Visitor Parking", Car],
-  ["lift", "Lift", ArrowUpDown],
-  ["power_backup", "Power Backup", Zap],
-  ["gas_pipeline", "Piped Gas", Flame],
-  ["park", "Park", TreePine],
-  ["kids_play_area", "Kids Play Area", Baby],
-  ["gymnasium", "Gymnasium", Dumbbell],
-  ["swimming_pool", "Swimming Pool", Waves],
-  ["club_house", "Club House", Building2],
-  ["security", "24x7 Security", Shield],
-  ["cctv", "CCTV Surveillance", Eye],
-  ["fire_safety", "Fire Safety", Flame],
-  ["water_storage", "Water Storage", Droplets],
-  ["rain_water_harvesting", "Rain Water Harvesting", CloudRain],
-  ["sewage_treatment", "Sewage Treatment", Droplets],
-  ["intercom", "Intercom", Radio],
-  ["maintenance_staff", "Maintenance Staff", Users],
-  ["shopping_center", "Shopping Center", ShoppingCart],
-  ["hospital", "Hospital Nearby", Hospital],
-  ["school", "School Nearby", GraduationCap],
-  ["atm", "ATM Nearby", Landmark],
+// The 22 amenity flags on the listing, grouped the way a brochure would.
+const AMENITY_GROUPS = [
+  {
+    key: "lifestyle",
+    title: "Lifestyle & leisure",
+    items: [
+      ["club_house", "Club house", Building2],
+      ["swimming_pool", "Swimming pool", Waves],
+      ["gymnasium", "Gymnasium", Dumbbell],
+      ["park", "Landscaped park", TreePine],
+      ["kids_play_area", "Children's play area", Baby],
+    ],
+  },
+  {
+    key: "safety",
+    title: "Safety & security",
+    items: [
+      ["security", "24×7 security", ShieldCheck],
+      ["cctv", "CCTV surveillance", Eye],
+      ["fire_safety", "Fire safety systems", FireExtinguisher],
+      ["intercom", "Intercom", Radio],
+    ],
+  },
+  {
+    key: "services",
+    title: "Building services",
+    items: [
+      ["lift", "Lift", ArrowUpDown],
+      ["power_backup", "Power backup", Zap],
+      ["gas_pipeline", "Piped gas", Flame],
+      ["reserved_parking", "Reserved parking", Car],
+      ["visitor_parking", "Visitor parking", Car],
+      ["maintenance_staff", "Maintenance staff", Wrench],
+    ],
+  },
+  {
+    key: "water",
+    title: "Water & sustainability",
+    items: [
+      ["water_storage", "Water storage", Droplets],
+      ["rain_water_harvesting", "Rainwater harvesting", CloudRain],
+      ["sewage_treatment", "Sewage treatment", Recycle],
+    ],
+  },
+  {
+    key: "nearby",
+    title: "In the neighbourhood",
+    wide: true,
+    items: [
+      ["school", "School", GraduationCap],
+      ["hospital", "Hospital", Hospital],
+      ["shopping_center", "Shopping centre", ShoppingCart],
+      ["atm", "ATM", Landmark],
+    ],
+  },
 ];
+const AMENITY_TOTAL = AMENITY_GROUPS.reduce((sum, g) => sum + g.items.length, 0);
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+
+// Brochure-style section head: roman numeral, a hairline that draws in, then
+// the title rising out of a mask.
+function SectionTitle({ n, title, kicker }) {
+  return (
+    <div className="mb-8">
+      <div className="flex items-center gap-4">
+        <span className="font-display text-[13px] font-medium tracking-[0.24em] text-terracotta-700">{ROMAN[n - 1] || n}</span>
+        <motion.span
+          aria-hidden
+          className="h-px flex-1 origin-left bg-line"
+          initial={{ scaleX: 0 }}
+          whileInView={{ scaleX: 1 }}
+          viewport={VIEWPORT}
+          transition={{ duration: 0.9, ease: EASE }}
+        />
+        {kicker && <span className="text-[11px] uppercase tracking-[0.2em] text-ink-muted tabular-nums">{kicker}</span>}
+      </div>
+      <MaskLines
+        lines={[title]}
+        className="mt-4 font-display text-[clamp(1.9rem,3vw,2.6rem)] font-light leading-[1.05] tracking-display text-ink"
+      />
+    </div>
+  );
+}
+
+const SPEC_COLS = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 
 // Units most buyers in India ask about, shown as instant conversions.
 const QUICK_UNITS = ["sqyd", "sqm", "biswa", "acre", "bigha", "guntha"];
@@ -514,25 +577,26 @@ export default function PropertyDetails() {
     ["RERA number", property.rera_number],
   ].filter(([, v]) => v);
 
-  const amenityList = AMENITIES.filter(([key]) => property.amenities?.[key]);
+  const amenityGroups = AMENITY_GROUPS.map((g) => ({
+    ...g,
+    have: g.items.filter(([key]) => property.amenities?.[key]),
+    missing: g.items.filter(([key]) => !property.amenities?.[key]),
+  }));
+  const amenityCount = amenityGroups.reduce((sum, g) => sum + g.have.length, 0);
 
   const specTiles = [
-    property.nums_bedrooms > 0 && { label: "Bedrooms", value: property.nums_bedrooms, icon: Bed, tone: "bg-sand text-ink" },
-    property.nums_bathrooms > 0 && { label: "Bathrooms", value: property.nums_bathrooms, icon: Bath, tone: "bg-sky text-ink" },
-    areaSqft > 0 && {
-      label: "Sq.ft",
-      value: areaSqft.toLocaleString("en-IN"),
-      icon: Maximize,
-      tone: "bg-terracotta-600 text-white",
-    },
+    property.nums_bedrooms > 0 && { label: "Bedrooms", value: property.nums_bedrooms, icon: Bed },
+    property.nums_bathrooms > 0 && { label: "Bathrooms", value: property.nums_bathrooms, icon: Bath },
+    areaSqft > 0 && { label: "Sq.ft", value: areaSqft.toLocaleString("en-IN"), icon: Maximize },
     property.possession_status && {
       label: "Possession",
       value: possessionLabel(property.possession_status),
       icon: BadgeCheck,
-      tone: "bg-mist text-ink",
       small: true,
     },
   ].filter(Boolean);
+  const usageWord = property.usage_type === "rent" ? "Rent" : property.usage_type === "lease" ? "Lease" : "Sale";
+  const refNo = String(property._id || id || "").slice(-6).toUpperCase();
 
   const scrollToSection = (sid) => {
     const el = document.getElementById(sid);
@@ -541,12 +605,6 @@ export default function PropertyDetails() {
     window.scrollTo({ top, behavior: "smooth" });
   };
 
-  const sectionTitle = (n, title) => (
-    <div className="mb-6 flex items-baseline gap-3">
-      <span className="font-display text-sm text-terracotta-600 tabular-nums">{String(n).padStart(2, "0")}.</span>
-      <h2 className="font-display text-3xl font-light tracking-display text-ink">{title}</h2>
-    </div>
-  );
   const sectionNo = (sid) => sections.findIndex((s) => s.id === sid) + 1;
 
   return (
@@ -590,12 +648,28 @@ export default function PropertyDetails() {
           className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="min-w-0">
-            {property.project_name && property.project_name !== headline && (
-              <p className="eyebrow">{property.project_name}</p>
-            )}
-            <h1 className="mt-3 font-display text-[clamp(2.1rem,4.8vw,4rem)] font-light leading-[1] tracking-display text-ink">
-              {headline}
-            </h1>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] uppercase tracking-[0.2em] text-ink-muted">
+              <span>For {usageWord.toLowerCase()}</span>
+              {property.project_name && property.project_name !== headline && (
+                <>
+                  <span aria-hidden className="h-3 w-px bg-line" />
+                  <span className="text-terracotta-700">{property.project_name}</span>
+                </>
+              )}
+              {refNo && (
+                <>
+                  <span aria-hidden className="h-3 w-px bg-line" />
+                  <span className="tabular-nums">Ref. {refNo}</span>
+                </>
+              )}
+            </p>
+            <MaskLines
+              as="h1"
+              onMount
+              delay={0.05}
+              lines={[headline]}
+              className="mt-4 font-display text-[clamp(2.1rem,4.8vw,4rem)] font-light leading-[1] tracking-display text-ink"
+            />
             <p className="mt-3 flex items-start gap-1.5 text-[15px] text-ink-muted">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
@@ -678,8 +752,11 @@ export default function PropertyDetails() {
                         transition={{ type: "spring", stiffness: 420, damping: 36 }}
                       />
                     )}
-                    <span className="relative tabular-nums">
-                      {String(i + 1).padStart(2, "0")}. {s.label}
+                    <span className="relative">
+                      <span className={cn("mr-1.5 font-display text-[11px] tracking-[0.18em]", activeSection === s.id ? "text-white/60" : "text-terracotta-700")}>
+                        {ROMAN[i] || i + 1}
+                      </span>
+                      {s.label}
                     </span>
                   </button>
                 ))}
@@ -688,43 +765,77 @@ export default function PropertyDetails() {
 
             {/* 01 Overview */}
             <section id="overview" className="scroll-mt-36 pt-10">
-              {sectionTitle(sectionNo("overview"), "Overview")}
+              <SectionTitle n={sectionNo("overview")} title="Overview" />
               {specTiles.length > 0 && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {specTiles.map(({ label, value, icon: Icon, tone, small }) => (
-                    <div key={label} className={cn("flex aspect-[5/4] flex-col justify-between rounded-tile p-4 sm:p-5", tone)}>
-                      <Icon className="h-5 w-5 opacity-80" aria-hidden />
-                      <div>
-                        <p className={cn("font-display font-light leading-none tabular-nums", small ? "text-xl" : "text-4xl")}>{value}</p>
-                        <p className="mt-1.5 text-xs uppercase tracking-[0.14em] opacity-70">{label}</p>
-                      </div>
-                    </div>
+                <motion.dl
+                  className={cn("grid grid-cols-2 border-y border-ink", SPEC_COLS[specTiles.length])}
+                  variants={staggerParent}
+                  initial="hidden"
+                  whileInView="show"
+                  viewport={VIEWPORT}
+                >
+                  {specTiles.map(({ label, value, icon: Icon, small }, i) => (
+                    <motion.div
+                      key={label}
+                      variants={staggerChild}
+                      className={cn(
+                        "flex flex-col justify-between gap-5 py-6 pr-4 sm:px-6",
+                        i % 2 === 1 && "border-l border-line pl-4",
+                        i % 2 === 0 && i > 0 && "sm:border-l sm:border-line",
+                        i >= 2 && "border-t border-line sm:border-t-0",
+                        i === 0 && "sm:pl-0",
+                      )}
+                    >
+                      <dt className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-ink-muted">
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                        {label}
+                      </dt>
+                      <dd className={cn("font-display font-light leading-none text-ink tabular-nums", small ? "text-2xl" : "text-5xl")}>
+                        {value}
+                      </dd>
+                    </motion.div>
                   ))}
-                </div>
+                </motion.dl>
               )}
               {property.description && (
-                <p className="mt-8 max-w-3xl whitespace-pre-line text-[16px] leading-relaxed text-ink-soft">{property.description}</p>
+                <Reveal className="mt-10 max-w-[66ch]">
+                  <p className="eyebrow">About this property</p>
+                  <p className="mt-4 whitespace-pre-line text-[17px] leading-[1.75] text-ink-soft first-letter:float-left first-letter:mr-3 first-letter:mt-1.5 first-letter:font-display first-letter:text-[4.1rem] first-letter:font-light first-letter:leading-[0.78] first-letter:text-terracotta-700">
+                    {property.description.trim()}
+                  </p>
+                </Reveal>
               )}
             </section>
 
             {/* 02 Details */}
             <section id="details" className="scroll-mt-36 pt-16">
-              {sectionTitle(sectionNo("details"), "Property details")}
-              <dl className="grid gap-x-8 sm:grid-cols-2">
+              <SectionTitle n={sectionNo("details")} title="The fact sheet" kicker="Property details" />
+              <motion.dl
+                className="grid gap-x-12 sm:grid-cols-2"
+                variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}
+                initial="hidden"
+                whileInView="show"
+                viewport={VIEWPORT}
+              >
                 {details.map(([k, v]) => (
-                  <div key={k} className="flex items-baseline justify-between gap-4 border-b border-line py-3.5">
-                    <dt className="text-sm text-ink-muted">{k}</dt>
+                  <motion.div
+                    key={k}
+                    variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } } }}
+                    className="flex items-baseline gap-3 py-3"
+                  >
+                    <dt className="shrink-0 text-sm text-ink-muted">{k}</dt>
+                    <span aria-hidden className="min-w-6 flex-1 border-b border-dotted border-ink/25" />
                     <dd className="text-right text-[15px] font-medium text-ink tabular-nums">{v}</dd>
-                  </div>
+                  </motion.div>
                 ))}
-              </dl>
+              </motion.dl>
             </section>
 
             {/* 03 Project */}
             {sections.some((s) => s.id === "project") && (
               <section id="project" className="scroll-mt-36 pt-16">
-                {sectionTitle(sectionNo("project"), "Project & builder")}
-                <div className="rounded-panel bg-white p-6 sm:p-8">
+                <SectionTitle n={sectionNo("project")} title="Project & builder" />
+                <Reveal className="rounded-panel bg-white p-6 sm:p-8">
                   {property.builder && (
                     <Link href={`/builders/${property.builder._id}`} className="group mb-6 flex w-fit items-center gap-4">
                       <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-paper">
@@ -750,11 +861,11 @@ export default function PropertyDetails() {
                     </Link>
                   )}
                   {projectFacts.length > 0 && (
-                    <dl className="grid gap-3 sm:grid-cols-3">
+                    <dl className="grid gap-x-6 gap-y-5 border-t border-line pt-6 sm:grid-cols-3">
                       {projectFacts.map(([k, v]) => (
-                        <div key={k} className="rounded-2xl bg-paper p-4">
-                          <dt className="text-[11px] uppercase tracking-[0.14em] text-ink-muted">{k}</dt>
-                          <dd className="mt-1 break-words font-semibold text-ink">{v}</dd>
+                        <div key={k} className="border-l border-terracotta-200 pl-4">
+                          <dt className="text-[11px] uppercase tracking-[0.18em] text-ink-muted">{k}</dt>
+                          <dd className="mt-1.5 break-words font-display text-lg font-light text-ink tabular-nums">{v}</dd>
                         </div>
                       ))}
                     </dl>
@@ -787,27 +898,77 @@ export default function PropertyDetails() {
                       )}
                     </div>
                   )}
-                </div>
+                </Reveal>
               </section>
             )}
 
-            {/* 04 Amenities */}
+            {/* Amenities */}
             {property.amenities && (
               <section id="amenities" className="scroll-mt-36 pt-16">
-                {sectionTitle(sectionNo("amenities"), "Amenities & features")}
-                {amenityList.length > 0 ? (
-                  <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">
-                    {amenityList.map(([key, label, Icon]) => (
-                      <li key={key} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3">
-                        <Icon className="h-4 w-4 shrink-0 text-terracotta-600" aria-hidden />
-                        <span className="text-sm font-medium text-ink">{label}</span>
-                      </li>
+                <SectionTitle
+                  n={sectionNo("amenities")}
+                  title="Amenities & features"
+                  kicker={amenityCount > 0 ? `${amenityCount} of ${AMENITY_TOTAL} listed` : undefined}
+                />
+                {amenityCount > 0 ? (
+                  <motion.div
+                    className="grid gap-4 md:grid-cols-2 md:items-start"
+                    variants={staggerParent}
+                    initial="hidden"
+                    whileInView="show"
+                    viewport={VIEWPORT}
+                  >
+                    {amenityGroups.map((g) => (
+                      <motion.article
+                        key={g.key}
+                        variants={staggerChild}
+                        className={cn("rounded-panel border border-line bg-white p-6 sm:p-7", g.wide && "md:col-span-2")}
+                      >
+                        <header className="flex items-baseline justify-between gap-4 border-b border-line pb-4">
+                          <h3 className="font-display text-xl font-light tracking-display text-ink">{g.title}</h3>
+                          <span className="text-[11px] uppercase tracking-[0.18em] text-ink-muted tabular-nums">
+                            {g.have.length} / {g.items.length}
+                          </span>
+                        </header>
+                        {g.have.length > 0 ? (
+                          <ul className={cn("mt-5 grid gap-3.5", g.wide ? "grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-1")}>
+                            {g.have.map(([key, label, Icon]) => (
+                              <li key={key} className="group flex items-center gap-3">
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-terracotta-100 bg-terracotta-50 text-terracotta-700 transition-colors duration-300 group-hover:border-terracotta-600 group-hover:bg-terracotta-600 group-hover:text-white">
+                                  <Icon className="h-4 w-4" aria-hidden />
+                                </span>
+                                <span className="text-[15px] text-ink">
+                                  {label}
+                                  {g.key === "nearby" && <span className="text-ink-muted"> nearby</span>}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-5 text-sm text-ink-muted">None listed for this property.</p>
+                        )}
+                        {g.have.length > 0 && g.missing.length > 0 && (
+                          <p className="mt-5 border-t border-dashed border-line pt-3 text-xs leading-relaxed text-ink-muted">
+                            Not listed: {g.missing.map(([, label]) => label.toLowerCase()).join(", ")}
+                          </p>
+                        )}
+                      </motion.article>
                     ))}
-                  </ul>
+                  </motion.div>
                 ) : (
-                  <p className="rounded-tile border border-dashed border-line p-6 text-center text-ink-muted">
-                    No amenities information available
-                  </p>
+                  <Reveal className="rounded-panel border border-line bg-white px-6 py-10 text-center sm:px-10">
+                    <p className="font-display text-2xl font-light text-ink">No amenities listed yet.</p>
+                    <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
+                      The seller hasn&apos;t added amenities for this property. Ask the agent for the full specification.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => contactRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                      className="mt-5 inline-flex h-11 items-center rounded-full border border-ink px-5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                    >
+                      Contact the agent
+                    </button>
+                  </Reveal>
                 )}
               </section>
             )}
@@ -815,7 +976,7 @@ export default function PropertyDetails() {
             {/* 05 Video */}
             {property.video_url && (
               <section id="video" className="scroll-mt-36 pt-16">
-                {sectionTitle(sectionNo("video"), "Property video")}
+                <SectionTitle n={sectionNo("video")} title="Property video" />
                 {getEmbedVideoUrl(property.video_url) ? (
                   <div className="relative aspect-video overflow-hidden rounded-panel bg-ink">
                     {videoPlaying ? (
@@ -862,8 +1023,8 @@ export default function PropertyDetails() {
 
             {/* 06 Area converter */}
             <section id="area" className="scroll-mt-36 pt-16">
-              {sectionTitle(sectionNo("area"), "Area in your units")}
-              <div className="rounded-panel bg-sand p-4 sm:p-6">
+              <SectionTitle n={sectionNo("area")} title="Area in your units" />
+              <Reveal className="rounded-panel bg-sand p-4 sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <p className="flex items-center gap-3 text-ink">
                     <Ruler className="h-5 w-5 shrink-0 text-terracotta-700" />
@@ -903,14 +1064,19 @@ export default function PropertyDetails() {
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </div>
+              </Reveal>
             </section>
           </div>
 
           {/* Contact card */}
           <aside ref={contactRef} id="contact" className="scroll-mt-24">
             <div className="lg:sticky lg:top-24">
-              <div className="overflow-hidden rounded-panel border border-line bg-white">
+              <motion.div
+                className="overflow-hidden rounded-panel border border-line bg-white"
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, ease: EASE, delay: 0.2 }}
+              >
                 <div className="bg-ink p-6 text-white">
                   <p className="text-[11px] uppercase tracking-[0.18em] text-white/50">Contact</p>
                   <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">{displayPrice(property)}</p>
@@ -1010,7 +1176,7 @@ export default function PropertyDetails() {
                     </>
                   )}
                 </div>
-              </div>
+              </motion.div>
               {property.rera_number && (
                 <p className="mt-4 flex items-center gap-2 px-2 text-xs text-ink-muted">
                   <BadgeCheck className="h-4 w-4 text-emerald-700" />

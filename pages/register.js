@@ -42,6 +42,16 @@ export default function Register() {
         city: selectedCity || '',
         state: getStateForCity(selectedCity) || '',
     });
+    const [cityTouched, setCityTouched] = useState(false);
+
+    // The site's city (picked or detected from location) usually resolves after
+    // the first render: prefill it until the person chooses a city themselves.
+    useEffect(() => {
+        if (cityTouched || !selectedCity) return;
+        const state = getStateForCity(selectedCity);
+        if (!state) return; // not one of the dropdown's cities
+        setFormData((prev) => (prev.city === selectedCity ? prev : { ...prev, city: selectedCity, state }));
+    }, [selectedCity, cityTouched]);
 
     // Don't render if authenticated
     if (isAuthenticated) {
@@ -53,6 +63,7 @@ export default function Register() {
         if (name === 'city') {
             // City is a fixed dropdown of known Indian cities, so the state
             // can always be derived automatically instead of typed manually.
+            setCityTouched(true);
             setFormData((prev) => ({ ...prev, city: value, state: getStateForCity(value) || prev.state }));
             return;
         }
@@ -172,7 +183,12 @@ export default function Register() {
                             />
                         </div>
                     </div>
-                    <p className="-mt-2 text-xs text-ink-muted">Your city opens by default after you sign in.</p>
+                    <p className="-mt-2 text-xs text-ink-muted">
+                        {!cityTouched && formData.city
+                            ? `Filled in from the city you're browsing — change it if you live elsewhere. `
+                            : ''}
+                        Listings in your city open first after you sign in.
+                    </p>
 
                     <button type="submit" className={authButtonClass} disabled={loading}>
                         {loading ? (

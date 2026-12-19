@@ -13,11 +13,8 @@ import {
   ArrowUpRight,
   Ruler,
 } from "lucide-react";
-import {
-  setSelectedCity,
-  TOP_CITIES,
-  INDIA_CITIES,
-} from "@/redux/slices/propertySlice";
+import { TOP_CITIES, INDIA_CITIES } from "@/redux/slices/propertySlice";
+import { rememberCity } from "@/lib/cityPreference";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -118,13 +115,8 @@ const Navbar = () => {
   };
 
   const handleCityChange = (cityName) => {
-    dispatch(setSelectedCity(cityName));
-    if (typeof window !== "undefined") {
-      localStorage.setItem("selectedCity", cityName);
-      // This is a deliberate user choice, not the automatic fallback —
-      // don't let geolocation override it on a later visit.
-      localStorage.removeItem("cityIsAutoFallback");
-    }
+    // A deliberate choice: neither detection nor the account's city overrides it.
+    rememberCity(dispatch, cityName, "manual");
     setActiveDropdown(null);
     setCitySearch("");
   };

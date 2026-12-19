@@ -19,11 +19,9 @@ import SeoHead from "@/components/SeoHead";
 import HeroSearch from "@/components/home/HeroSearch";
 import { FeatureCard, ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Reveal, MaskLines, EASE, VIEWPORT, staggerParent, staggerChild } from "@/components/motion/Reveal";
-import {
-  getLatestProperties,
-  getPropertiesByCity,
-  setSelectedCity,
-} from "@/redux/slices/propertySlice";
+import { getLatestProperties, getPropertiesByCity } from "@/redux/slices/propertySlice";
+import { rememberCity } from "@/lib/cityPreference";
+import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
 import { optimizeImage } from "@/lib/images";
 import { displayPrice, pluralize, possessionLabel, propertyHeadline, propertyLocation } from "@/lib/format";
 import { fetchSiteSettings as getSiteSettings, OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
@@ -66,13 +64,6 @@ function SectionHeading({ eyebrow, title, aside, className }) {
   );
 }
 
-const persistCity = (dispatch, city) => {
-  dispatch(setSelectedCity(city));
-  if (typeof window !== "undefined") {
-    localStorage.setItem("selectedCity", city);
-    localStorage.removeItem("cityIsAutoFallback");
-  }
-};
 
 export default function Home({ latestProperties = [], initialTopCities = [] }) {
   const dispatch = useDispatch();
@@ -185,16 +176,7 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
   const allLatest = ssrProperties.length ? ssrProperties : properties || [];
   const cityList = cityProperties || [];
   const cityResolved = selectedCity && cityFetchedFor === selectedCity && !cityLoading;
-  const cityHasListings = cityResolved && cityList.length > 0;
-  const latestLoading = Boolean(selectedCity) && !cityResolved;
-  const latestScope = cityHasListings ? selectedCity : null;
-  // City listings first; a thin city is topped up with the latest from elsewhere.
-  const cityIds = new Set(cityList.map((p) => p._id));
-  const toppedUp = cityHasListings && cityList.length < 4;
-  const latestList = (
-    cityHasListings ? [...cityList, ...(toppedUp ? allLatest.filter((p) => !cityIds.has(p._id)) : [])] : allLatest
-  ).slice(0, 8);
-  const cityIsEmpty = cityResolved && cityList.length === 0;
+  const cityLoadingNow = Boolean(selectedCity) && !cityResolved;
 
   const featuredProperties = dbFeaturedProperties;
   const eliteProjects = useMemo(() => {
@@ -222,20 +204,38 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
         cityCount={topCities.length}
       />
 
-      {showTopCities && topCities.length > 0 && (
-        <CityIndex
-          topCities={topCities}
-          totalListings={totalListings}
-          selectedCity={selectedCity}
-          onPick={(city) => persistCity(dispatch, city)}
+      {/* Personalised: the visitor's city first, then the rest of the country. */}
+      {selectedCity ? (
+        <CitySection
+          city={selectedCity}
+          loading={cityLoadingNow}
+          listings={cityList}
+          others={allLatest}
+          topCities={showTopCities ? topCities : []}
         />
+      ) : (
+        showTopCities &&
+        topCities.length > 0 && (
+          <CityIndex
+            topCities={topCities}
+            totalListings={totalListings}
+            selectedCity={selectedCity}
+            onPick={(city) => rememberCity(dispatch, city, "manual")}
+          />
+        )
       )}
 
       {(featuredLoading || featuredProperties.length > 0) && (
         <section className="py-20 sm:py-28" aria-label="Featured properties">
           <div className="container">
             <SectionHeading
-              eyebrow={featuredScope ? `Featured in ${featuredScope}` : "Featured across all cities"}
+              eyebrow={
+                featuredScope
+                  ? `Featured in ${featuredScope}`
+                  : selectedCity
+                    ? "Featured in other cities"
+                    : "Featured across all cities"
+              }
               title={["Featured", "properties"]}
               aside={
                 !featuredLoading && (
@@ -278,51 +278,39 @@ export default function Home({ latestProperties = [], initialTopCities = [] }) {
         </section>
       )}
 
-      <section className="border-t border-line bg-white py-20 sm:py-28" aria-label="Latest listings">
-        <div className="container">
-          <SectionHeading
-            eyebrow={latestScope ? `Just listed in ${latestScope}` : "Just listed · all cities"}
-            title={latestScope ? ["New in", latestScope] : ["New on", "VSK Estates"]}
-            aside={
-              <div className="flex flex-col items-start gap-3 md:items-end">
-                {cityIsEmpty && (
-                  <p className="max-w-xs text-sm text-ink-muted md:text-right">
-                    No listings in {selectedCity} yet — showing the latest from every city.
-                  </p>
-                )}
-                {toppedUp && (
-                  <p className="max-w-xs text-sm text-ink-muted md:text-right">
-                    {pluralize(cityList.length, "Property", "Properties")} in {selectedCity}, followed by the latest from other cities.
-                  </p>
-                )}
+      {!selectedCity && (
+        <section className="border-t border-line bg-white py-20 sm:py-28" aria-label="Latest listings">
+          <div className="container">
+            <SectionHeading
+              eyebrow="Just listed · all cities"
+              title={["New on", "VSK Estates"]}
+              aside={
                 <Link
-                  href={latestScope ? `/browse?city=${encodeURIComponent(latestScope)}` : "/browse"}
+                  href="/browse"
                   className="group inline-flex items-center gap-2 rounded-full border border-ink px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
                 >
-                  {latestScope ? `All listings in ${latestScope}` : "Browse all listings"}
+                  Browse all listings
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
-              </div>
-            }
-          />
+              }
+            />
 
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {latestLoading
-              ? [0, 1, 2, 3].map((i) => <ListingCardSkeleton key={i} />)
-              : latestList.map((property, idx) => (
-                  <Reveal key={property._id} delay={(idx % 4) * 0.06}>
-                    <ListingCard property={property} />
-                  </Reveal>
-                ))}
-          </div>
-          {!latestLoading && latestList.length === 0 && (
-            <div className="mt-12 rounded-panel border border-dashed border-line p-12 text-center text-ink-muted">
-              <Building2 className="mx-auto mb-3 h-8 w-8" />
-              No listings to show yet.
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {allLatest.slice(0, 8).map((property, idx) => (
+                <Reveal key={property._id} delay={(idx % 4) * 0.06}>
+                  <ListingCard property={property} />
+                </Reveal>
+              ))}
             </div>
-          )}
-        </div>
-      </section>
+            {allLatest.length === 0 && (
+              <div className="mt-12 rounded-panel border border-dashed border-line p-12 text-center text-ink-muted">
+                <Building2 className="mx-auto mb-3 h-8 w-8" />
+                No listings to show yet.
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {(featuredLoading || eliteProjects.length > 0) && (
         <EliteProjects projects={eliteProjects} loading={featuredLoading} scope={featuredScope} />
@@ -474,6 +462,84 @@ function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListin
         >
           <HeroSearch activeTab={activeTab} selectedCity={selectedCity} />
         </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Your city — its listings first, then other cities                         */
+/* ------------------------------------------------------------------------ */
+
+// /api/property/latest returns at most this many, so a full page means "or more".
+const CITY_FETCH_LIMIT = 12;
+
+// City chips link to /browse?city=…, which records the pick as a manual choice.
+function CitySection({ city, loading, listings, others, topCities }) {
+  const hasListings = listings.length > 0;
+  const countLabel =
+    listings.length >= CITY_FETCH_LIMIT
+      ? `${CITY_FETCH_LIMIT}+ properties`
+      : pluralize(listings.length, "property", "properties");
+
+  return (
+    <section className="border-y border-line bg-white py-20 sm:py-24" aria-label={`Properties in ${city}`}>
+      <div className="container">
+        {loading ? (
+          <div aria-busy="true">
+            <div className="h-3 w-32 animate-pulse rounded-full bg-mist" />
+            <div className="mt-5 h-12 w-72 max-w-full animate-pulse rounded-xl bg-mist" />
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <ListingCardSkeleton key={i} />
+              ))}
+            </div>
+          </div>
+        ) : hasListings ? (
+          <>
+            <SectionHeading
+              eyebrow={`Your city · ${city}`}
+              title={["Properties in", city]}
+              aside={
+                <div className="flex flex-col items-start gap-3 md:items-end">
+                  <p className="text-sm text-ink-muted tabular-nums">{countLabel} listed here</p>
+                  <Link
+                    href={`/browse?city=${encodeURIComponent(city)}`}
+                    className="group inline-flex items-center gap-2 rounded-full border border-ink px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                  >
+                    All listings in {city}
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </Link>
+                </div>
+              }
+            />
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {listings.slice(0, 8).map((property, idx) => (
+                <Reveal key={property._id} delay={(idx % 4) * 0.06}>
+                  <ListingCard property={property} />
+                </Reveal>
+              ))}
+            </div>
+          </>
+        ) : (
+          <CityEmptyState city={city} />
+        )}
+
+        {!loading && (
+          <ExploreOtherCities
+            className="mt-16 sm:mt-20"
+            cities={topCities}
+            excludeCities={[city]}
+            listings={others}
+            limit={hasListings ? 4 : 8}
+            title={hasListings ? "Explore other cities" : `Live now in other cities`}
+            intro={
+              hasListings
+                ? `When you're ready to look beyond ${city}, these cities have the most on offer.`
+                : "Tap a city to browse it, or start with the latest listings below."
+            }
+          />
+        )}
       </div>
     </section>
   );

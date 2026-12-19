@@ -38,9 +38,13 @@ export default function PropertyDetailSkeleton() {
             ))}
           </div>
           <Bone className="h-8 w-40" />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* Mirrors the hairline fact strip: label over a large numeral. */}
+          <div className="grid grid-cols-2 border-y border-line sm:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Bone key={i} className="aspect-[5/4] rounded-tile" />
+              <div key={i} className="space-y-5 py-6 pr-4 sm:px-6 sm:first:pl-0">
+                <Bone className="h-3 w-20" />
+                <Bone className="h-10 w-16" />
+              </div>
             ))}
           </div>
           <div className="space-y-3">

@@ -5,6 +5,7 @@ import { store } from '@/redux/store';
 import { Toaster } from 'react-hot-toast';
 import { getMyProfile } from '@/redux/slices/userSlice';
 import { setSelectedCity, INDIA_CITIES } from '@/redux/slices/propertySlice';
+import { canonicalCity, readStoredCity, rememberCity } from '@/lib/cityPreference';
 import RouteProgressBar from '@/components/RouteProgressBar';
 import axios from 'axios';
 import { MotionConfig } from 'framer-motion';
@@ -54,20 +55,24 @@ function AuthWrapper({ children }) {
         if (isCheckingAuth) return;
         if (typeof window === 'undefined') return;
 
-        // Legacy: older builds wrote 'Jaipur' as a placeholder and flagged it
-        // with cityIsAutoFallback. Drop that placeholder so it can't pose as a choice.
-        if (localStorage.getItem('cityIsAutoFallback') === 'true') {
-            localStorage.removeItem('selectedCity');
+        // Personalise for one city. Priority: a city the visitor picked by hand,
+        // then the signed-in account's city, then a saved detected city, then
+        // fresh detection from the browser's location.
+        const { city: storedCity, source } = readStoredCity();
+        const profileCity = canonicalCity(user?.city);
+
+        if (profileCity && source !== 'manual') {
+            rememberCity(dispatch, profileCity, 'profile');
+            return;
         }
-        localStorage.removeItem('cityIsAutoFallback');
+        if (storedCity) {
+            dispatch(setSelectedCity(storedCity));
+            return;
+        }
 
-        const storedCity = localStorage.getItem('selectedCity');
-        const preferredCity = storedCity || user?.city || '';
-        if (preferredCity) dispatch(setSelectedCity(preferredCity));
-
-        // No saved/profile city: try to detect one from the visitor's location.
-        // If that fails the city stays unset and the UI asks the user to pick.
-        if (!preferredCity && navigator.geolocation) {
+        // Nothing known yet: try to detect a city from the visitor's location.
+        // If that fails the city stays unset and the UI shows every city.
+        if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
                 async (position) => {
                     try {
@@ -88,9 +93,9 @@ function AuthWrapper({ children }) {
                         const match = INDIA_CITIES.find(
                             (c) => c.name.toLowerCase() === detected.toLowerCase(),
                         );
-                        if (match) {
-                            dispatch(setSelectedCity(match.name));
-                            localStorage.setItem('selectedCity', match.name);
+                        // Don't overwrite a city picked while detection was running.
+                        if (match && !readStoredCity().city) {
+                            rememberCity(dispatch, match.name, 'geo');
                         }
                     } catch (error) {
                         // Detection is best-effort; the user can pick a city manually.
@@ -102,7 +107,9 @@ function AuthWrapper({ children }) {
                 { timeout: 8000 },
             );
         }
-    }, [dispatch, isCheckingAuth, user]);
+        // Keyed on the account's identity and city only, so unrelated profile
+        // updates (likes, photo) don't re-run detection.
+    }, [dispatch, isCheckingAuth, user?._id, user?.city]);
 
     // Only block rendering on routes that make access-control decisions from
     // auth state (admin/profile) — everywhere else, render immediately so the
