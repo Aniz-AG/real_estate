@@ -16,28 +16,9 @@ import { cn } from "@/lib/utils";
 
 const photoOf = (p) => p?.photos?.[0]?.url || PLACEHOLDER_IMAGE;
 
-// Demo listings (is_sample) only reach visitors when Settings shows them, and
-// then always say so. The public API sends is_sample only when it is true.
-export const SAMPLE_LABEL = "Sample listing";
-export function SampleBadge({ property, className }) {
-  if (property?.is_sample !== true) return null;
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold leading-none text-amber-900",
-        className,
-      )}
-    >
-      {SAMPLE_LABEL}
-    </span>
-  );
-}
-
 // Separate, never-concatenated pill tags: "For Sale" · "Ready to Move" · "Villa" · "RERA"
-// A sample listing's badge comes first so `max` never cuts it.
 export function PropertyTags({ property, className, tone = "light", max = 4 }) {
   const tags = [
-    property.is_sample === true && { key: "sample", label: SAMPLE_LABEL, sample: true },
     property.usage_type && { key: "usage", label: `For ${usageLabel(property.usage_type)}`, strong: true },
     property.possession_status && { key: "possession", label: possessionLabel(property.possession_status) },
     property.property_type && { key: "type", label: formatLabel(property.property_type) },
@@ -53,9 +34,7 @@ export function PropertyTags({ property, className, tone = "light", max = 4 }) {
           key={t.key}
           className={cn(
             "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none",
-            t.sample
-              ? "bg-amber-100 text-amber-900"
-              : tone === "light"
+            tone === "light"
               ? t.strong
                 ? "bg-ink text-white"
                 : "bg-mist text-ink"
@@ -148,7 +127,6 @@ export function FeatureCard({ property, index = 0, className, priority = false }
               {location}
             </span>
           )}
-          <SampleBadge property={property} className="absolute bottom-4 left-4" />
           <span className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full bg-white text-ink transition-transform duration-300 group-hover:rotate-45">
             <ArrowUpRight className="h-4 w-4" aria-hidden />
           </span>

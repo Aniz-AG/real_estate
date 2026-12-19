@@ -504,9 +504,10 @@ export default function AdminSettings() {
                       Show sample listings on the website
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      Demo listings (such as the UAE examples) stay hidden from visitors
-                      unless this is on. When shown, each carries a &quot;Sample listing&quot;
-                      badge. Admins always see them in Manage Properties.
+                      Demo listings (such as the UAE examples) appear like any other
+                      listing while this is on. Turn it off to hide them all from
+                      visitors at once. Admins always see them, tagged
+                      &quot;Sample&quot;, in Manage Properties.
                     </p>
                   </div>
                   <button

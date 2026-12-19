@@ -11,10 +11,12 @@
  *   --uri=<mongodb uri>     Database to use. Default: MONGO_URI from the environment or .env.
  *   --confirm=<db name>     Required with --apply when the host isn't this machine,
  *                           e.g. --confirm=realestate for production.
- *   --photos=<file.json>    Photos per listing: { "<key>": ["https://…", …], … } with the
- *                           keys listed by a dry run. Only photos we are licensed to use,
- *                           already uploaded (e.g. to Cloudinary). Required for a remote
- *                           database.
+ *   --photos=<file.json>    Photos per listing: { "<key>": [photo, …], … } with the keys
+ *                           listed by a dry run. A photo is an https URL, or
+ *                           { "url": "https://…", "credit": "Author, CC BY 2.0, via Wikimedia Commons" };
+ *                           credits are added to the listing's description, as CC BY
+ *                           licences require. Only photos we may use. Required for a
+ *                           remote database.
  *   --placeholder-photos    Use the site's placeholder image instead. This machine only.
  *   --owner=<user id>       Who the listings are "uploaded by". Default: the first admin.
  *
@@ -130,11 +132,19 @@ const DESCRIPTION =
   "This is a sample listing that shows how UAE properties appear on VSK Estates. " +
   "It is not a real property on offer. Prices are in AED and indicative only.";
 
+// "https://…" or { url, credit } → { url, credit }.
+const photoEntry = (p) => (typeof p === "string" ? { url: p, credit: "" } : { url: p?.url, credit: p?.credit || "" });
+
+function creditsFor(sample, photoMap) {
+  const credits = (photoMap?.[sample.key] || []).map((p) => photoEntry(p).credit).filter(Boolean);
+  return credits.length ? ` Photo${credits.length > 1 ? "s" : ""}: ${[...new Set(credits)].join("; ")}.` : "";
+}
+
 function photosFor(sample, photoMap) {
   if (photoMap) {
-    const urls = photoMap[sample.key];
-    if (!Array.isArray(urls) || urls.length === 0) fail(`--photos has no photos for "${sample.key}".`);
-    return urls.map((url, i) => {
+    const entries = photoMap[sample.key];
+    if (!Array.isArray(entries) || entries.length === 0) fail(`--photos has no photos for "${sample.key}".`);
+    return entries.map(photoEntry).map(({ url }, i) => {
       if (!/^https:\/\//.test(url)) fail(`Photo for "${sample.key}" is not an https URL: ${url}`);
       // A Cloudinary URL carries its public_id after /upload/(v123/); anything else gets a stable stand-in.
       const m = url.match(/\/upload\/(?:v\d+\/)?(.+?)\.[a-z0-9]+$/i);
@@ -219,7 +229,7 @@ async function main() {
       square_feet: s.covered_area,
       property_category: "residential",
       price_unit: "sqft",
-      description: DESCRIPTION,
+      description: DESCRIPTION + creditsFor({ key, ...s }, photoMap),
       status: "available",
       posted_by_type: "agent",
       photos,
