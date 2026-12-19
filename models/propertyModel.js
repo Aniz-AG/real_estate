@@ -1,7 +1,41 @@
 import mongoose from "mongoose";
+import { DEFAULT_COUNTRY, postalCodeRules } from "../lib/countries.js";
+
+// Postal-code rules follow the listing's country: India needs a 6-digit
+// pincode, the UAE has none. `this` is the document when saving, or the query
+// for update validators, where get() reads the update; either way a missing
+// country means India.
+function postalRules(ctx) {
+  const country = typeof ctx?.get === "function" ? ctx.get("country") : undefined;
+  return postalCodeRules(country);
+}
 
 const propertySchema = new mongoose.Schema(
   {
+    // Market the listing belongs to (ISO 3166-1 alpha-2). Existing listings
+    // are backfilled to "IN"; until the contract step, India's filters also
+    // match documents without it (lib/countries.js → countryFilter).
+    country: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: DEFAULT_COUNTRY,
+      match: [/^[A-Z]{2}$/, "Use the two-letter ISO country code."],
+    },
+
+    // Show this listing's RERA number publicly. Off by default (Phase 2).
+    show_rera: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Seeded demo listing: hidden from the public unless the admin setting
+    // allows it, and badged when shown (Phases 2 and 3).
+    is_sample: {
+      type: Boolean,
+      default: false,
+    },
+
     // Basic Info
     title: {
       type: String,
@@ -30,12 +64,25 @@ const propertySchema = new mongoose.Schema(
         required: true,
         trim: true,
       },
+      // Holds the postal code in whatever form the country uses; required and
+      // checked only where the country has one (India: 6 digits).
       pincode: {
         type: String,
-        required: true,
         trim: true,
-        minlength: 6,
-        maxlength: 6,
+        required: [
+          function () {
+            return postalRules(this).required;
+          },
+          "Pincode is required",
+        ],
+        validate: {
+          validator: function (value) {
+            if (value == null || value === "") return true;
+            const { pattern } = postalRules(this);
+            return !pattern || new RegExp(pattern).test(value);
+          },
+          message: (props) => `"${props.value}" is not a valid pincode`,
+        },
       },
     },
 
@@ -59,6 +106,7 @@ const propertySchema = new mongoose.Schema(
         "studio_apartment",
         "residential_house",
         "villa",
+        "townhouse",
         "house",
         "plot",
         "land",
@@ -422,6 +470,10 @@ propertySchema.index({ is_featured: 1 });
 propertySchema.index({ is_project: 1 });
 propertySchema.index({ createdAt: -1 });
 propertySchema.index({ builder: 1 });
+// Country-scoped queries (Phase 3 on). The migration script builds these too.
+propertySchema.index({ country: 1, "address.city": 1, createdAt: -1 });
+propertySchema.index({ country: 1, is_featured: 1, status: 1 });
+propertySchema.index({ country: 1, is_project: 1 });
 
 export const Property =
   mongoose.models.Property || mongoose.model("Property", propertySchema);

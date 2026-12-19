@@ -1,6 +1,6 @@
 # Revamp plan: six client features
 
-Branch: `revamp` (never merged into `main`). Status: **planning only, awaiting approval before Phase 1.**
+Branch: `revamp` (never merged into `main`). Status: **approved (decisions in §3 are locked in). Phases 0 and 6 are live; Phase 1 is built on `revamp-p1-schema`, its migration not yet run on production.**
 Date: 2026-12-19. Based on a read of the current `revamp` code and `docs/PROJECT_AUDIT.md`. Nothing in the application has been changed for this plan.
 
 ---
@@ -95,12 +95,16 @@ Price fields stay as plain numbers in the listing's own currency, which comes fr
 - Run it from a local machine against the production `MONGO_URI` (Hostinger's SSH has no Node.js on PATH), **after** `mongodump` of the whole database.
 - `--dry-run` (the default) only prints counts. `--apply` writes.
 - Steps:
-  1. Upsert the `IN` and `AE` country documents (IN cities from `lib/indiaCities.js`).
+  1. Insert the `IN` and `AE` country documents if they are missing (`$setOnInsert`, so later admin edits are never overwritten). IN cities come from `lib/indiaCities.js`. AE is seeded with `is_active: false` until Phase 4 switches the UAE on.
   2. `Property.updateMany({ country: { $exists: false } }, { $set: { country: "IN" } })`.
   3. `Property.updateMany({ show_rera: { $exists: false } }, { $set: { show_rera: false } })`.
-  4. `User.updateMany({ country: { $exists: false } }, { $set: { country: "IN" } })`.
-  5. Build the new indexes.
-- Before writing, it saves the `_id`s it is about to touch to `scripts/migrations/out/<timestamp>-ids.json`. Rollback is an `$unset` of the new fields on exactly those ids.
+  4. `Property.updateMany({ is_sample: { $exists: false } }, { $set: { is_sample: false } })`, so later filters such as `{ is_sample: false }` match old listings too.
+  5. `User.updateMany({ country: { $exists: false } }, { $set: { country: "IN" } })`.
+  6. Build the new indexes.
+- The dry run also lists India listings whose pincode isn't 6 digits: the new validator would refuse to save them from the admin until fixed.
+- Writing to a database that isn't on this machine also needs `--confirm=<database name>`.
+- Note: Mongoose builds schema indexes automatically when the app starts, so deploying the Phase 1 code also builds the three property indexes. That is harmless; the script builds them first so the timing is ours.
+- Before writing, it saves the `_id`s it is about to touch to `scripts/migrations/out/<timestamp>-<db>-ids.json`. Rollback (`--rollback=<that file>`, a dry run unless `--apply`) unsets the new fields on exactly those ids, removes the country documents it inserted and drops the indexes it built.
 - Afterwards it asserts that the total property count is unchanged, that `count(country:"IN")` equals the old total, and that no documents are left without `country`.
 - Running it a second time changes nothing, because every write is guarded by `$exists: false`.
 
@@ -277,7 +281,7 @@ POST /api/concierge/chat   (Pages API route, streams Server-Sent Events)
   │  country taken from the cookie on the server, never from the model
   ▼
 Claude API: @anthropic-ai/sdk, Tool Runner (client.beta.messages.toolRunner, stream: true)
-  model claude-opus-5-5 · effort "low" (chat) · thinking adaptive (always on for this model)
+  model claude-sonnet-5-5 (decision 8) · effort "low" (chat) · thinking adaptive
   tools (strict, Zod schemas via betaZodTool; zod is already a dependency):
     search_properties     → lib/propertySearch.js (country forced, available only, samples per setting, RERA per Phase 2)
     get_property_details  → one listing, country-checked
@@ -299,7 +303,7 @@ SSE events to the browser: "text" (streamed tokens), "listings" (cards built fro
   - Every turn's token usage is logged, so the monthly cost can be read from the logs.
 - **Streaming through Hostinger's CDN** has to be confirmed. The response sends `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`. If `hcdn` holds the stream until it ends, the fallback is a non-streaming response with a typing indicator.
 - **Why the Messages API and not Managed Agents:** Anthropic's Managed Agents (beta) would host the agent loop and a sandbox container for each session. They bill session runtime on top of tokens and keep session history until it is deleted. For a public chat whose tools are our own database queries, that adds container start-up time to the first reply and keeps buyers' chats on Anthropic's side by default. A tool loop inside our own API route is simpler and faster here.
-- **Model and cost:** `claude-opus-5-5` costs $4 per million input tokens and $20 per million output tokens, with cached input at $0.20 per million. A typical message with one or two searches is an estimated $0.03–0.06, so 1,000 messages a month comes to roughly $30–60. Measure this in 7a. Cheaper options for the client to choose: `claude-sonnet-5-5` ($2/$10) or `claude-haiku-5-5` ($0.10/$0.50).
+- **Model and cost:** `claude-sonnet-5-5` (decision 8, chosen for lower latency and cost) costs $2 per million input tokens and $10 per million output tokens, about half of `claude-opus-5-5` ($4/$20). A typical message with one or two searches is an estimated $0.015–0.03, so 1,000 messages a month comes to roughly $15–30. Measure this in 7a; re-check prices before launch.
 
 **Voice.** The Claude API reference I checked does not cover audio input, so this plan turns speech into text first. Check the live Claude docs again before 7b; if native audio input exists by then, the speech-to-text step can go.
 - *Browser speech recognition (Web Speech API):* free and gives live partial text, but it isn't available in Firefox, is unreliable on iOS, and needs the language chosen in advance, which conflicts with "any language".
@@ -332,7 +336,7 @@ SSE events to the browser: "text" (streamed tokens), "listings" (cards built fro
 | 5 | RERA in the UAE: Dubai's regulator generally expects ads to show a permit number. Should UAE listings follow the same "hidden unless enabled" default? | Same default, flagged to the client to confirm with their UAE advisor. |
 | 6 | Sample UAE listings on the live site: hidden (admin preview only) or shown with a "Sample" badge? | Hidden. |
 | 7 | Four-card section on phones: stacked deck, or a horizontal snap carousel? | Stacked deck. |
-| 8 | AI model: `claude-opus-5-5` (the plan's default), or a cheaper Sonnet 5.5 or Haiku 5.5? | `claude-opus-5-5`, measured in 7a. |
+| 8 | AI model: `claude-opus-5-5` (the plan's default), or a cheaper Sonnet 5.5 or Haiku 5.5? | **Decided:** `claude-sonnet-5-5`, for latency and monthly cost. |
 | 9 | Which speech-to-text provider (after testing sample clips)? | Decide after the 7b clip test. |
 | 10 | Should a country show in the URL (`/ae/...`) for SEO later, or stay a cookie plus `?country=`? | Cookie plus `?country=` now; URL prefix later if UAE search traffic matters. |
 

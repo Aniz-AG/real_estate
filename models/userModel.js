@@ -34,6 +34,15 @@ const userSchema = new mongoose.Schema(
         default: null,
       },
     },
+    // Market the user signed up in (ISO 3166-1 alpha-2). Existing users are
+    // backfilled to "IN". Phone and OTP stay India-only until phase 4b.
+    country: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: "IN",
+      match: [/^[A-Z]{2}$/, "Use the two-letter ISO country code."],
+    },
     city: {
       type: String,
       required: true,
