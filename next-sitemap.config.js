@@ -1,13 +1,18 @@
 /** @type {import('next-sitemap').IConfig} */
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vskestates.com').replace(/\/$/, '');
+
 module.exports = {
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+    siteUrl,
     generateRobotsTxt: true,
     sitemapSize: 5000,
-    exclude: ['/api/*', '/admin/*'],
+    // Pages that shouldn't be indexed; listings and builders come from
+    // /server-sitemap.xml (pages/server-sitemap.xml.js), built from the database.
+    exclude: ['/api/*', '/admin', '/admin/*', '/login', '/register', '/profile', '/server-sitemap.xml'],
     robotsTxtOptions: {
         policies: [
             { userAgent: '*', allow: '/', disallow: ['/admin', '/admin/*'] },
         ],
+        additionalSitemaps: [`${siteUrl}/server-sitemap.xml`],
     },
     transform: async (config, path) => {
         return {
