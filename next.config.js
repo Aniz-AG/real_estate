@@ -4,6 +4,10 @@ const nextConfig = {
     images: {
         remotePatterns: [{ protocol: 'https', hostname: 'res.cloudinary.com' }],
     },
+    // Browsers and crawlers ask for /favicon.ico by default; the site's icon is an SVG.
+    async redirects() {
+        return [{ source: '/favicon.ico', destination: '/favicon.svg', permanent: true }];
+    },
     // Security Headers
     async headers() {
         return [

@@ -1,28 +1,26 @@
 import { connectDB } from '@/lib/db';
 import { Contact } from '@/models/ContactModel';
 import { withAuth } from '@/lib/middleware';
+import { asString, literalRegExp } from '@/lib/sanitize';
 
 async function handler(req, res) {
     await connectDB();
 
     if (req.method === 'GET') {
         try {
-            const { page = 1, limit = 12, search = '', filter = 'all' } = req.query;
-            const pageNum = parseInt(page);
-            const limitNum = parseInt(limit);
+            const pageNum = Math.max(1, parseInt(asString(req.query.page), 10) || 1);
+            const limitNum = Math.min(50, Math.max(1, parseInt(asString(req.query.limit), 10) || 12));
             const skip = (pageNum - 1) * limitNum;
+            const search = asString(req.query.search).trim();
+            const filter = asString(req.query.filter) || 'all';
 
             // Build query
             let query = {};
 
-            // Search filter
+            // Search filter: the text is matched literally, never as a pattern.
             if (search) {
-                query.$or = [
-                    { name: { $regex: search, $options: 'i' } },
-                    { email: { $regex: search, $options: 'i' } },
-                    { subject: { $regex: search, $options: 'i' } },
-                    { message: { $regex: search, $options: 'i' } },
-                ];
+                const pattern = literalRegExp(search);
+                query.$or = [{ name: pattern }, { email: pattern }, { subject: pattern }, { message: pattern }];
             }
 
             // Read/unread filter

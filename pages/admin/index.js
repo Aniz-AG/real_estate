@@ -83,15 +83,17 @@ export default function AdminDashboard() {
         const fetchStats = async () => {
             try {
                 const [propertiesRes, usersRes, contactsRes] = await Promise.allSettled([
+                    // Only the totals are needed, so ask for the smallest page.
                     axios.get('/api/admin/properties?page=1&search='),
-                    axios.get('/api/admin/users'),
-                    axios.get('/api/admin/contacts')
+                    axios.get('/api/admin/users?limit=1'),
+                    axios.get('/api/admin/contacts?limit=1')
                 ]);
 
                 setStats({
                     properties: propertiesRes.status === 'fulfilled' ? propertiesRes.value.data.total || propertiesRes.value.data.properties?.length || 0 : 0,
-                    users: usersRes.status === 'fulfilled' ? usersRes.value.data.users?.length || 0 : 0,
-                    contacts: contactsRes.status === 'fulfilled' ? contactsRes.value.data.contacts?.length || 0 : 0
+                    // `total` is the full count; the list itself is one page (12 at most).
+                    users: usersRes.status === 'fulfilled' ? usersRes.value.data.total || 0 : 0,
+                    contacts: contactsRes.status === 'fulfilled' ? contactsRes.value.data.total || 0 : 0
                 });
             } catch (error) {
                 console.error(error);

@@ -1,26 +1,22 @@
 import { connectDB } from "@/lib/db";
 import { User } from "@/models/userModel";
 import { withAuth } from "@/lib/middleware";
+import { asString, literalRegExp } from "@/lib/sanitize";
 
 async function handler(req, res) {
   await connectDB();
 
   if (req.method === "GET") {
     try {
-      const { page = 1, limit = 12, search = "" } = req.query;
-      const pageNum = parseInt(page);
-      const limitNum = parseInt(limit);
+      const pageNum = Math.max(1, parseInt(asString(req.query.page), 10) || 1);
+      const limitNum = Math.min(50, Math.max(1, parseInt(asString(req.query.limit), 10) || 12));
       const skip = (pageNum - 1) * limitNum;
+      const search = asString(req.query.search).trim();
 
-      // Build search query
-      const searchQuery = search
-        ? {
-            $or: [
-              { username: { $regex: search, $options: "i" } },
-              { email: { $regex: search, $options: "i" } },
-              { phone: { $regex: search, $options: "i" } },
-            ],
-          }
+      // Build search query: the text is matched literally, never as a pattern.
+      const pattern = search ? literalRegExp(search) : null;
+      const searchQuery = pattern
+        ? { $or: [{ username: pattern }, { email: pattern }, { phone: pattern }] }
         : {};
 
       const [users, total] = await Promise.all([
