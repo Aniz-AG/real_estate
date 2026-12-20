@@ -9,6 +9,7 @@ import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import HeroSearch from "@/components/home/HeroSearch";
+import HeroMedia from "@/components/home/HeroMedia";
 import WhySection from "@/components/home/WhySection";
 import { FeatureCard, ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Reveal, MaskLines, EASE, VIEWPORT, staggerParent, staggerChild } from "@/components/motion/Reveal";
@@ -23,6 +24,7 @@ import { DEFAULT_COUNTRY } from "@/lib/countries";
 import { useCountryHref, useCurrentCountry } from "@/lib/useCountryRoute";
 import { propertyPath } from "@/lib/countryRoutes";
 import { withCountryPage } from "@/lib/countryPage";
+import { getHomeHero } from "@/lib/heroMedia";
 
 // Phones only, so its code isn't part of the desktop page load.
 const FeaturedCoverflow = dynamic(() => import("@/components/home/FeaturedCoverflow"), {
@@ -72,7 +74,7 @@ function SectionHeading({ eyebrow, title, aside, className }) {
 }
 
 
-export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false, ssrCountry = DEFAULT_COUNTRY }) {
+export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false, ssrCountry = DEFAULT_COUNTRY, hero = null }) {
   const to = useCountryHref();
   const dispatch = useDispatch();
   const { properties, cityProperties, cityLoading, selectedCity, selectedCountry, countryReady } = useSelector(
@@ -218,6 +220,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
       <SeoHead description="VSK Estates — browse the latest apartments, villas, and homes across top cities. Find your dream property today." />
 
       <Hero
+        hero={hero}
         heroProperty={heroProperty}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -359,7 +362,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
 /* Hero                                                                      */
 /* ------------------------------------------------------------------------ */
 
-function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings, country }) {
+function Hero({ hero, heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings, country }) {
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: frameRef, offset: ["start start", "end start"] });
   // Gentle parallax: the photo drifts slower than the page (transform only).
@@ -421,17 +424,12 @@ function Hero({ heroProperty, activeTab, setActiveTab, selectedCity, totalListin
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.7, ease: EASE, delay: 0.1 }}
         >
-          {heroProperty && (
-            <motion.img
-              src={optimizeImage(heroProperty.photos[0].url, 1800)}
-              alt={`${propertyHeadline(heroProperty)} in ${propertyLocation(heroProperty)}`}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              style={{ y: imageY }}
-              className="absolute inset-x-0 -top-[8%] h-[116%] w-full object-cover will-change-transform"
-            />
-          )}
+          <HeroMedia
+            hero={hero}
+            property={heroProperty}
+            propertyAlt={heroProperty ? `${propertyHeadline(heroProperty)} in ${propertyLocation(heroProperty)}` : ""}
+            imageY={imageY}
+          />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/30" />
 
           {/* Buy / New Projects pill tabs */}
@@ -892,6 +890,9 @@ function ContactPanel({ office }) {
 async function homeProps({ req, country }) {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`;
   const ssrCountry = country;
+  // The admin's hero for this country (or site-wide), else null: the
+  // newest listing's photo. Read directly, not over HTTP.
+  const hero = await getHomeHero(country).catch(() => null);
 
   try {
     const [latestRes, topCitiesRes, settingsRes] = await Promise.all([
@@ -910,6 +911,7 @@ async function homeProps({ req, country }) {
         initialTopCities: topCitiesJson.cities || [],
         reraOnListings: settingsJson.settings?.rera_on_listings === true,
         ssrCountry,
+        hero,
       },
     };
   } catch (error) {
@@ -919,6 +921,7 @@ async function homeProps({ req, country }) {
         initialTopCities: [],
         reraOnListings: false,
         ssrCountry,
+        hero,
       },
     };
   }

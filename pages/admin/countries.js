@@ -7,7 +7,7 @@ import { useSelector } from "react-redux";
 import Link from "next/link";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { ArrowLeft, ExternalLink, Globe2, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Film, Globe2, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { optimizeImage } from "@/lib/images";
 import { countryPath } from "@/lib/countryRoutes";
+import HeroEditor from "@/components/admin/HeroEditor";
 
 // Same limits as models/countryModel.js (CONTENT_LIMITS); the API checks too.
 const LIMITS = { tagline: 160, intro: 600, cta: 40, facts: 6, fact_label: 40, fact_value: 240 };
@@ -338,6 +339,80 @@ function CountryCard({ country: c, onSaved }) {
   );
 }
 
+// The home page hero: one site-wide, and optionally one per country.
+function HeroSection() {
+  const [data, setData] = useState(null);
+  const [tab, setTab] = useState("global");
+
+  const load = useCallback(async () => {
+    try {
+      const { data: d } = await axios.get("/api/admin/hero");
+      setData(d);
+    } catch {
+      toast.error("Could not load the hero settings.");
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const tabs = data ? [{ code: "global", label: "All countries" }, ...data.countries.map((c) => ({ code: c.code, label: c.short_name }))] : [];
+  const country = data?.countries.find((c) => c.code === tab);
+  const value = tab === "global" ? data?.global : country?.hero;
+
+  return (
+    <Card className="shadow-lg">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Film className="h-5 w-5 text-primary" /> Homepage hero
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          The picture behind the home page search. A country&apos;s own hero wins; otherwise the one for all countries;
+          otherwise the newest listing&apos;s photo.
+        </p>
+      </CardHeader>
+      <CardContent>
+        {!data ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : (
+          <>
+            <div role="tablist" aria-label="Which hero" className="mb-5 flex flex-wrap gap-1 rounded-full bg-muted p-1 w-fit">
+              {tabs.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.code}
+                  onClick={() => setTab(t.code)}
+                  className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                    tab === t.code ? "bg-background text-foreground shadow" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <HeroEditor
+              key={tab}
+              target={tab}
+              value={value}
+              fallbackNote={
+                tab === "global"
+                  ? "Every country without its own hero shows its newest listing's photo."
+                  : `${country?.short_name} uses the hero for all countries if one is set, else its newest listing's photo.`
+              }
+              onSaved={load}
+            />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AdminCountries() {
   const router = useRouter();
   const { isAuthenticated, user } = useSelector((state) => state.user);
@@ -383,7 +458,7 @@ export default function AdminCountries() {
           <div>
             <h1 className="text-2xl font-bold">Countries</h1>
             <p className="text-sm text-muted-foreground">
-              Which countries are live, and what the Explore International page says about each.
+              Which countries are live, their home page hero, and what the Explore International page says about each.
             </p>
           </div>
         </div>
@@ -394,6 +469,7 @@ export default function AdminCountries() {
           </div>
         ) : (
           <div className="space-y-6">
+            <HeroSection />
             {countries.map((c) => (
               <CountryCard key={`${c.code}-${version}`} country={c} onSaved={load} />
             ))}
