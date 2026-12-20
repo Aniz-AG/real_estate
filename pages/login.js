@@ -73,9 +73,9 @@ export default function Login() {
 
         try {
             const signedIn = await dispatch(verifyOtp({ phone, otp })).unwrap();
-            // A fresh sign-in personalises the site for the account's city,
-            // replacing whatever city this browser was showing before.
-            if (signedIn?.city) rememberCity(dispatch, signedIn.city, 'profile');
+            // A fresh sign-in personalises the site for the account's city, in
+            // the account's own country (not the one being browsed).
+            if (signedIn?.city) rememberCity(dispatch, signedIn.city, 'profile', signedIn.country || 'IN');
             toast.success('Login successful!');
             router.replace(safeRedirect(router.query.redirect));
         } catch (error) {
