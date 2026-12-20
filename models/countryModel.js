@@ -71,6 +71,34 @@ const whyCardSchema = new Schema(
   { _id: false },
 );
 
+// The country's section on the "Explore International" page, edited on
+// /admin/countries. Empty fields fall back to the drafts in
+// lib/countryContent.js; no banner falls back to a listing photo.
+export const CONTENT_LIMITS = { tagline: 160, intro: 600, cta: 40, facts: 6, fact_label: 40, fact_value: 240 };
+
+const contentSchema = new Schema(
+  {
+    tagline: { type: String, trim: true, maxlength: CONTENT_LIMITS.tagline, default: "" },
+    intro: { type: String, trim: true, maxlength: CONTENT_LIMITS.intro, default: "" },
+    cta: { type: String, trim: true, maxlength: CONTENT_LIMITS.cta, default: "" },
+    facts: {
+      type: [
+        new Schema(
+          {
+            label: { type: String, trim: true, required: true, maxlength: CONTENT_LIMITS.fact_label },
+            value: { type: String, trim: true, required: true, maxlength: CONTENT_LIMITS.fact_value },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+      validate: [(v) => !v || v.length <= CONTENT_LIMITS.facts, `At most ${CONTENT_LIMITS.facts} facts.`],
+    },
+    banner: { type: mediaSchema, default: () => ({}) },
+  },
+  { _id: false },
+);
+
 const countrySchema = new Schema(
   {
     code: {
@@ -140,6 +168,8 @@ const countrySchema = new Schema(
     cities: { type: [citySchema], default: [] },
 
     hero: { type: heroSchema, default: () => ({}) },
+
+    content: { type: contentSchema, default: undefined },
 
     // Optional per-country text for the four "why" cards (Phase 3/4).
     copy: {

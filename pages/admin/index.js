@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 import SeoHead from '@/components/SeoHead';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Building2, Users, Mail, Plus, TrendingUp, ArrowRight, Sparkles, LayoutDashboard, Settings, Newspaper } from 'lucide-react';
+import { Building2, Users, Mail, Plus, TrendingUp, ArrowRight, Sparkles, LayoutDashboard, Settings, Newspaper, Globe2 } from 'lucide-react';
 import axios from 'axios';
 import { motion } from 'framer-motion';
 
@@ -161,6 +161,7 @@ export default function AdminDashboard() {
         { title: 'Contacts', description: 'View contact messages', icon: Mail, href: '/admin/contacts', color: 'orange' },
         { title: 'Builders', description: 'Feature or remove builders', icon: Building2, href: '/admin/builders', color: 'amber' },
         { title: 'Insights', description: 'Add real estate market insights', icon: Newspaper, href: '/admin/insights', color: 'indigo' },
+        { title: 'Countries', description: 'Switch countries on or off, International page text', icon: Globe2, href: '/admin/countries', color: 'teal' },
         { title: 'Site Settings', description: 'Address, contact info & social links', icon: Settings, href: '/admin/settings', color: 'emerald' }
     ];
 

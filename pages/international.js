@@ -80,7 +80,8 @@ export default function International({ sections }) {
 
 function CountrySection({ section: s, current, alt }) {
   const content = countryContent(s);
-  const bannerPhoto = s.listings.find((p) => p.photos?.[0]?.url)?.photos[0].url;
+  // The banner chosen on /admin/countries, else the first listing photo.
+  const bannerPhoto = content.banner || s.listings.find((p) => p.photos?.[0]?.url)?.photos[0].url;
   const headingId = `country-${s.code.toLowerCase()}-heading`;
 
   return (
