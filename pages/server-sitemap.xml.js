@@ -28,7 +28,7 @@ export async function getServerSideProps({ res }) {
     await connectDB();
     const [properties, builders] = await Promise.all([
       Property.find({ status: "available", is_sample: { $ne: true } }).select("_id updatedAt").sort({ updatedAt: -1 }).lean(),
-      Builder.find({}).select("_id updatedAt").lean(),
+      Builder.find({ is_sample: { $ne: true } }).select("_id updatedAt").lean(),
     ]);
     entries = [
       ...properties.map((p) => urlEntry(`${SITE_URL}/property/${p._id}`, p.updatedAt, 0.8)),

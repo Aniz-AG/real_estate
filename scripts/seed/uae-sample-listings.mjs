@@ -25,7 +25,14 @@
  *     unless Admin → Settings → "Show sample listings" is on, and badge them when shown.
  *   - Idempotent: a sample whose title already exists is skipped.
  *   - Inserted _ids are saved to scripts/migrations/out/<timestamp>-<db>-uae-samples.json.
- *   - --remove deletes only { is_sample: true, country: "AE" }; nothing else is touched.
+ *   - --remove deletes only { is_sample: true, country: "AE" } listings and the sample
+ *     builders (is_sample: true) no other listing uses; nothing else is touched.
+ *
+ * Builders
+ *   Three fictional UAE builders (is_sample: true) are created, or reused, and each
+ *   sample listing is linked to one. Their logos are served by the site itself
+ *   (public/samples/builders/*.svg), so deploy before running this on production.
+ *   Listings that already exist are linked too, so re-running only adds the links.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -81,11 +88,39 @@ function describeUri(uri) {
 }
 const isLocalHost = (h) => ["localhost", "127.0.0.1", "::1", "[::1]"].includes(h);
 
+// ---------------------------------------------------------------- the builders
+// Fictional names, not real developers. Logos live in public/samples/builders.
+const SAMPLE_BUILDERS = [
+  {
+    key: "seabreeze-crest",
+    name: "Seabreeze Crest Developments",
+    city: "Dubai",
+    state: "Dubai",
+    description: "A sample builder that shows how UAE developers appear on VSK Estates. Not a real company.",
+  },
+  {
+    key: "dune-and-palm",
+    name: "Dune & Palm Builders",
+    city: "Dubai",
+    state: "Dubai",
+    description: "A sample builder that shows how UAE developers appear on VSK Estates. Not a real company.",
+  },
+  {
+    key: "falcon-arc",
+    name: "Falcon Arc Properties",
+    city: "Abu Dhabi",
+    state: "Abu Dhabi",
+    description: "A sample builder that shows how UAE developers appear on VSK Estates. Not a real company.",
+  },
+];
+const builderLogo = (key) => ({ public_id: `samples/builders/${key}`, url: `/samples/builders/${key}.svg` });
+
 // ---------------------------------------------------------------- the listings
 // Prices in AED, areas in sq.ft. Illustrative figures, not offers.
 const SAMPLES = [
   {
     key: "dubai-marina",
+    builder: "seabreeze-crest",
     title: "Marina-view 2 BHK apartment",
     address: { property_address: "Marina Walk, Dubai Marina", locality: "Dubai Marina", city: "Dubai", state: "Dubai" },
     property_type: "apartment", bhk_type: "2 BHK", nums_bedrooms: 2, nums_bathrooms: 3,
@@ -93,6 +128,7 @@ const SAMPLES = [
   },
   {
     key: "downtown-dubai",
+    builder: "dune-and-palm",
     title: "1 BHK apartment near the Burj Khalifa",
     address: { property_address: "Sheikh Mohammed bin Rashid Blvd, Downtown Dubai", locality: "Downtown Dubai", city: "Dubai", state: "Dubai" },
     property_type: "apartment", bhk_type: "1 BHK", nums_bedrooms: 1, nums_bathrooms: 2,
@@ -100,6 +136,7 @@ const SAMPLES = [
   },
   {
     key: "jvc-townhouse",
+    builder: "dune-and-palm",
     title: "3 BHK townhouse in Jumeirah Village Circle",
     address: { property_address: "District 12, Jumeirah Village Circle", locality: "Jumeirah Village Circle", city: "Dubai", state: "Dubai" },
     property_type: "townhouse", bhk_type: "3 BHK", nums_bedrooms: 3, nums_bathrooms: 4,
@@ -107,6 +144,7 @@ const SAMPLES = [
   },
   {
     key: "palm-jumeirah",
+    builder: "seabreeze-crest",
     title: "5 BHK beachfront villa on Palm Jumeirah",
     address: { property_address: "Frond G, Palm Jumeirah", locality: "Palm Jumeirah", city: "Dubai", state: "Dubai" },
     property_type: "villa", bhk_type: "5 BHK", nums_bedrooms: 5, nums_bathrooms: 6,
@@ -114,6 +152,7 @@ const SAMPLES = [
   },
   {
     key: "saadiyat-island",
+    builder: "falcon-arc",
     title: "3 BHK apartment on Saadiyat Island",
     address: { property_address: "Saadiyat Cultural District", locality: "Saadiyat Island", city: "Abu Dhabi", state: "Abu Dhabi" },
     property_type: "apartment", bhk_type: "3 BHK", nums_bedrooms: 3, nums_bathrooms: 4,
@@ -121,6 +160,7 @@ const SAMPLES = [
   },
   {
     key: "sharjah-al-majaz",
+    builder: "falcon-arc",
     title: "2 BHK apartment for rent in Al Majaz",
     address: { property_address: "Al Majaz Waterfront, Al Majaz", locality: "Al Majaz", city: "Sharjah", state: "Sharjah" },
     property_type: "apartment", bhk_type: "2 BHK", nums_bedrooms: 2, nums_bathrooms: 2,
@@ -179,6 +219,7 @@ async function main() {
 
   const { Property } = await import(pathToFileURL(path.join(ROOT, "models", "propertyModel.js")).href);
   const { User } = await import(pathToFileURL(path.join(ROOT, "models", "userModel.js")).href);
+  const { Builder } = await import(pathToFileURL(path.join(ROOT, "models", "builderModel.js")).href);
   const SAMPLE_FILTER = { is_sample: true, country: "AE" };
 
   // ---- remove
@@ -186,18 +227,60 @@ async function main() {
     const existing = await Property.find(SAMPLE_FILTER).select("title address.city").lean();
     console.log(`\nSample UAE listings found: ${existing.length}`);
     for (const p of existing) console.log(`  - ${p.title} (${p.address?.city}) ${p._id}`);
-    if (APPLY && existing.length) {
+
+    // Sample builders go too, unless a real listing has been linked to one since.
+    const sampleBuilders = await Builder.find({ is_sample: true }).select("name").lean();
+    const inUse = new Set(
+      (await Property.distinct("builder", {
+        builder: { $in: sampleBuilders.map((b) => b._id) },
+        _id: { $nin: existing.map((p) => p._id) },
+      })).map(String),
+    );
+    const removableBuilders = sampleBuilders.filter((b) => !inUse.has(String(b._id)));
+    console.log(`\nSample builders found: ${sampleBuilders.length}`);
+    for (const b of sampleBuilders) {
+      console.log(`  - ${b.name} ${b._id}${inUse.has(String(b._id)) ? "  (kept: a non-sample listing uses it)" : ""}`);
+    }
+
+    if (APPLY && (existing.length || removableBuilders.length)) {
       const { deletedCount } = await Property.deleteMany({ _id: { $in: existing.map((p) => p._id) }, ...SAMPLE_FILTER });
-      console.log(`\nDeleted ${deletedCount}.`);
-    } else if (existing.length) {
+      const { deletedCount: buildersDeleted } = await Builder.deleteMany({
+        _id: { $in: removableBuilders.map((b) => b._id) },
+        is_sample: true,
+      });
+      console.log(`\nDeleted ${deletedCount} listing${deletedCount === 1 ? "" : "s"} and ${buildersDeleted} builder${buildersDeleted === 1 ? "" : "s"}.`);
+    } else if (existing.length || removableBuilders.length) {
       console.log("\nDry run: nothing deleted. Add --apply to delete them.");
     }
     return;
   }
 
-  // ---- photos
+  // ---- builders: reuse sample builders by name, create the missing ones
+  const builderByKey = {};
+  const buildersToCreate = [];
+  for (const b of SAMPLE_BUILDERS) {
+    const found = await Builder.findOne({ name: b.name }).select("name is_sample").lean();
+    if (found && !found.is_sample) fail(`A real builder is already called "${b.name}"; rename the sample.`);
+    if (found) builderByKey[b.key] = found;
+    else buildersToCreate.push(b);
+  }
+  console.log("");
+  table(SAMPLE_BUILDERS.map((b) => [b.name, builderByKey[b.key] ? "exists, reuse" : "create"]));
+
+  // ---- plan
+  const existingSamples = await Property.find({ ...SAMPLE_FILTER, title: { $in: SAMPLES.map((s) => s.title) } })
+    .select("title builder")
+    .lean();
+  const existingTitles = new Set(existingSamples.map((p) => p.title));
+  const toInsert = SAMPLES.filter((s) => !existingTitles.has(s.title));
+  // Existing samples without a builder get linked to theirs.
+  const toLink = existingSamples.filter((p) => !p.builder);
+
+  // ---- photos (only needed for listings still to insert)
   let photoMap = null;
-  if (typeof args.photos === "string") {
+  if (!toInsert.length) {
+    // nothing to insert
+  } else if (typeof args.photos === "string") {
     photoMap = JSON.parse(fs.readFileSync(path.resolve(args.photos), "utf8"));
   } else if (args["placeholder-photos"]) {
     if (!local) fail("--placeholder-photos is for this machine only; give --photos=<file.json> for a remote database.");
@@ -213,18 +296,32 @@ async function main() {
   if (!owner) fail(args.owner ? `No user ${args.owner}.` : "No admin user found; pass --owner=<user id>.");
   console.log(`Owner:    ${owner.username || "(no name)"} (${owner._id}, ${owner.role})`);
 
-  // ---- plan
-  const existingTitles = new Set(
-    (await Property.find({ ...SAMPLE_FILTER, title: { $in: SAMPLES.map((s) => s.title) } }).select("title").lean()).map((p) => p.title),
-  );
-  const toInsert = SAMPLES.filter((s) => !existingTitles.has(s.title));
   console.log("");
-  table(SAMPLES.map((s) => [s.key, `${existingTitles.has(s.title) ? "exists, skip" : "insert"} · ${s.address.city} · AED ${s.price.toLocaleString("en-AE")}`]));
+  const linkTitles = new Set(toLink.map((p) => p.title));
+  table(SAMPLES.map((s) => [
+    s.key,
+    `${existingTitles.has(s.title) ? (linkTitles.has(s.title) ? "exists, link builder" : "exists, skip") : "insert"} · ${s.address.city} · AED ${s.price.toLocaleString("en-AE")}`,
+  ]));
 
-  const docs = toInsert.map(({ key, ...s }) => {
+  // Builders are created first (on --apply), so listings can point at them.
+  // In a dry run new builders get a placeholder id, only for validation.
+  const newBuilders = buildersToCreate.map((b) => new Builder({
+    name: b.name,
+    city: b.city,
+    state: b.state,
+    description: b.description,
+    logo: builderLogo(b.key),
+    is_sample: true,
+  }));
+  for (const d of newBuilders) await d.validate();
+  newBuilders.forEach((d, i) => { builderByKey[buildersToCreate[i].key] = d; });
+  const builderRef = (key) => ({ builder: builderByKey[key]._id, builder_name: builderByKey[key].name });
+
+  const docs = toInsert.map(({ key, builder, ...s }) => {
     const photos = photosFor({ key, ...s }, photoMap);
     return new Property({
       ...s,
+      ...builderRef(builder),
       address: { ...s.address, pincode: "" },
       square_feet: s.covered_area,
       property_category: "residential",
@@ -242,21 +339,51 @@ async function main() {
   });
   // Validate everything before writing anything.
   for (const d of docs) await d.validate();
-  console.log(`\nValidated ${docs.length} new listing${docs.length === 1 ? "" : "s"}.`);
+  console.log(
+    `\nValidated ${newBuilders.length} new builder${newBuilders.length === 1 ? "" : "s"}, ` +
+      `${docs.length} new listing${docs.length === 1 ? "" : "s"}, ${toLink.length} to link.`,
+  );
 
   if (!APPLY) {
-    console.log("Dry run: nothing written. Add --apply to insert.");
+    console.log("Dry run: nothing written. Add --apply to write.");
     return;
   }
-  if (!docs.length) {
-    console.log("Nothing to insert.");
+  if (!newBuilders.length && !docs.length && !toLink.length) {
+    console.log("Nothing to do.");
     return;
   }
-  const inserted = await Property.insertMany(docs, { ordered: true });
+  const createdBuilders = newBuilders.length ? await Builder.insertMany(newBuilders, { ordered: true }) : [];
+  const inserted = docs.length ? await Property.insertMany(docs, { ordered: true }) : [];
+  let linked = 0;
+  for (const p of toLink) {
+    const sample = SAMPLES.find((s) => s.title === p.title);
+    const { modifiedCount } = await Property.updateOne(
+      { _id: p._id, ...SAMPLE_FILTER, builder: { $in: [null] } },
+      { $set: builderRef(sample.builder) },
+      { runValidators: false },
+    );
+    linked += modifiedCount;
+  }
+
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const file = path.join(OUT_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")}-${dbName}-uae-samples.json`);
-  fs.writeFileSync(file, JSON.stringify(inserted.map((d) => String(d._id)), null, 2));
-  console.log(`Inserted ${inserted.length}. Ids saved to ${path.relative(ROOT, file)}.`);
+  fs.writeFileSync(
+    file,
+    JSON.stringify(
+      {
+        listings: inserted.map((d) => String(d._id)),
+        builders: createdBuilders.map((d) => String(d._id)),
+        linked: toLink.map((p) => String(p._id)),
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(
+    `Created ${createdBuilders.length} builder${createdBuilders.length === 1 ? "" : "s"}, ` +
+      `inserted ${inserted.length} listing${inserted.length === 1 ? "" : "s"}, linked ${linked}. ` +
+      `Ids saved to ${path.relative(ROOT, file)}.`,
+  );
   console.log("They stay hidden from visitors until Admin → Settings → \"Show sample listings\" is on.");
 }
 

@@ -40,6 +40,12 @@ const builderSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Seeded demo builder (scripts/seed/uae-sample-listings.mjs): hidden from
+    // the public whenever sample listings are, and removed with them.
+    is_sample: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

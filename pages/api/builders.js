@@ -3,7 +3,7 @@ import { Builder } from "@/models/builderModel";
 import { Property } from "@/models/propertyModel";
 import { DEFAULT_COUNTRY } from "@/lib/countries";
 import { getListingSettings } from "@/lib/listingSettings";
-import { publicScope } from "@/lib/propertySearch";
+import { publicScope, sampleScope } from "@/lib/propertySearch";
 import { countryFromRequest } from "@/lib/requestCountry";
 
 export default async function handler(req, res) {
@@ -22,13 +22,16 @@ export default async function handler(req, res) {
     // lists them all as before. Elsewhere, only builders with a visible
     // listing in that country.
     const country = countryFromRequest(req);
-    let inCountry = {};
+    const listingSettings = await getListingSettings();
+    // Sample builders show only while sample listings do, and never in India's
+    // all-builders list: every sample builder belongs to another country.
+    let inCountry = country === DEFAULT_COUNTRY ? { is_sample: { $ne: true } } : sampleScope(listingSettings);
     if (country !== DEFAULT_COUNTRY) {
       const ids = await Property.distinct("builder", {
-        ...publicScope(country, await getListingSettings()),
+        ...publicScope(country, listingSettings),
         builder: { $ne: null },
       });
-      inCountry = { _id: { $in: ids } };
+      inCountry = { ...inCountry, _id: { $in: ids } };
     }
 
     const filter = { "logo.url": { $exists: true, $ne: "" }, ...inCountry };

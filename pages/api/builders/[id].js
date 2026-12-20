@@ -33,9 +33,10 @@ export default async function handler(req, res) {
     const cacheKey = `builder:${id}:page:${pageNumber}:${samples}`;
     const payload = await cached(cacheKey, TTL_MS, async () => {
       const builder = await Builder.findById(id).select(
-        "name logo website description phone email is_premium city state",
+        "name logo website description phone email is_premium city state is_sample",
       );
-      if (!builder) return null;
+      // A sample builder exists for the public only while samples are shown.
+      if (!builder || (builder.is_sample && !listingSettings.show_sample_listings)) return null;
 
       const skip = (pageNumber - 1) * PAGE_SIZE;
       const [properties, total] = await Promise.all([
