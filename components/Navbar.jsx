@@ -12,12 +12,12 @@ import {
   Plus,
   ArrowUpRight,
   Ruler,
+  Globe2,
 } from "lucide-react";
 import { TOP_CITIES } from "@/redux/slices/propertySlice";
 import { rememberCity } from "@/lib/cityPreference";
 import { citiesFor, communitiesFor, communityHref, UAE_CITIES } from "@/lib/countryCities";
-import { countryPlace } from "@/lib/countries";
-import CountrySwitcher from "@/components/CountrySwitcher";
+import { countryPlace, resolveCountry } from "@/lib/countries";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -98,6 +98,10 @@ const Navbar = () => {
   const countryCities = citiesFor(selectedCountry);
   const topCities = selectedCountry === "AE" ? UAE_CITIES.slice(0, 4) : TOP_CITIES;
   const communities = communitiesFor(selectedCountry);
+  // Country changes happen on the Explore International page; the bar shows
+  // which one is being browsed and links there.
+  const multiCountry = activeCountries.length > 1;
+  const countryName = resolveCountry(selectedCountry).short_name;
   const buyMenuData = buyMenuFor(selectedCountry);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
@@ -215,11 +219,19 @@ const Navbar = () => {
   // Called as a function (not <CityList/>) so the search input keeps focus across renders.
   const renderCityList = ({ compact = false } = {}) => (
     <>
-      {/* The bar has no room for the country pill between 1024 and 1279px. */}
-      {activeCountries.length > 1 && (
-        <div className="mb-4 hidden items-center justify-between gap-3 border-b border-line pb-4 lg:flex xl:hidden">
-          <p className="eyebrow">Country</p>
-          <CountrySwitcher />
+      {multiCountry && (
+        <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-4">
+          <p className="text-sm text-ink-muted">
+            Browsing <span className="font-semibold text-ink">{countryName}</span>
+          </p>
+          <Link
+            href="/international"
+            onClick={close}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-terracotta-700 underline-offset-4 hover:underline"
+          >
+            <Globe2 className="h-4 w-4" aria-hidden />
+            Explore International
+          </Link>
         </div>
       )}
       <div className="relative">
@@ -366,7 +378,22 @@ const Navbar = () => {
                 </AnimatePresence>
               </div>
 
-              <CountrySwitcher className="hidden md:flex lg:hidden xl:flex" />
+              {multiCountry && (
+                <Link
+                  href="/international"
+                  aria-label={`Explore International (browsing ${countryName})`}
+                  className={cn(
+                    "hidden min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors md:flex",
+                    pathname === "/international"
+                      ? "border-ink bg-ink text-white"
+                      : "border-line bg-white text-ink hover:border-ink/40",
+                  )}
+                >
+                  <Globe2 className="h-3.5 w-3.5" aria-hidden />
+                  {countryName}
+                  <span className="hidden text-ink-muted 2xl:inline">· Explore International</span>
+                </Link>
+              )}
             </div>
 
             {/* Desktop navigation */}
@@ -564,7 +591,22 @@ const Navbar = () => {
             </div>
 
             <div className="space-y-6 p-5">
-              <CountrySwitcher variant="row" />
+              {multiCountry && (
+                <Link
+                  href="/international"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex min-h-[56px] items-center justify-between gap-3 rounded-tile border border-line bg-white px-4 py-3"
+                >
+                  <span className="flex items-center gap-3">
+                    <Globe2 className="h-5 w-5 text-terracotta-600" aria-hidden />
+                    <span>
+                      <span className="block text-sm font-semibold text-ink">Explore International</span>
+                      <span className="block text-xs text-ink-muted">Browsing {countryName}</span>
+                    </span>
+                  </span>
+                  <ArrowUpRight className="h-4 w-4 text-ink-muted" aria-hidden />
+                </Link>
+              )}
               <div>
                 <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
                   <MapPin className="h-4 w-4 text-terracotta-600" />

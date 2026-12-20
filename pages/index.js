@@ -887,7 +887,7 @@ function ContactPanel({ office }) {
 function pageCountry({ query, req }) {
   const fromQuery = normalizeCountryCode(Array.isArray(query?.country) ? query.country[0] : query?.country);
   if (fromQuery) return fromQuery;
-  const pair = (req.headers.cookie || "").split(/;s*/).find((p) => p.startsWith(`${COUNTRY_COOKIE}=`));
+  const pair = (req.headers.cookie || "").split(/;\s*/).find((p) => p.startsWith(`${COUNTRY_COOKIE}=`));
   return normalizeCountryCode(pair ? pair.slice(COUNTRY_COOKIE.length + 1) : "") || DEFAULT_COUNTRY;
 }
 

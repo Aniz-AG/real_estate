@@ -8,8 +8,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { registerUser } from '@/redux/slices/userSlice';
 import { citiesFor } from '@/lib/countryCities';
-import { resolveCountry } from '@/lib/countries';
-import { User, Phone, MapPin, Loader2 } from 'lucide-react';
+import { normalizeCountryCode, resolveCountry } from '@/lib/countries';
+import { countryFromTimezone, readCountryPreference } from '@/lib/countryPreference';
+import { User, Phone, MapPin, Loader2, Globe2 } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
@@ -35,28 +36,42 @@ export default function Register() {
         }
     }, [isAuthenticated, router]);
 
-    // The account is for the country being browsed; its cities fill the list.
-    const { selectedCity, selectedCountry } = useSelector((state) => state.property);
-    const countryInfo = resolveCountry(selectedCountry);
-    const cities = citiesFor(selectedCountry);
+    // The account's country is a field of its own. It starts as the visitor's
+    // saved pick, else the browser's timezone guess, else the country being
+    // browsed; the person can change it. Its cities fill the city list.
+    const { selectedCity, selectedCountry, activeCountries } = useSelector((state) => state.property);
+    const [country, setCountry] = useState(selectedCountry);
+    const [countryTouched, setCountryTouched] = useState(false);
+    const countryInfo = resolveCountry(country);
+    const cities = citiesFor(country);
     const getStateForCity = (name) => cities.find((c) => c.name === name)?.state || '';
     const [formData, setFormData] = useState({
         username: '',
         phone: '',
-        city: selectedCity || '',
-        state: getStateForCity(selectedCity) || '',
+        city: '',
+        state: '',
     });
     const [cityTouched, setCityTouched] = useState(false);
 
-    // The site's city (picked or detected from location) usually resolves after
-    // the first render: prefill it until the person chooses a city themselves.
+    // The browsing country and the active list resolve after the first render.
     useEffect(() => {
-        if (cityTouched || !selectedCity) return;
+        if (countryTouched) return;
+        const guess =
+            readCountryPreference().country ||
+            (activeCountries.length > 1 ? countryFromTimezone(activeCountries) : null) ||
+            selectedCountry;
+        setCountry(normalizeCountryCode(guess) || selectedCountry);
+    }, [selectedCountry, activeCountries, countryTouched]);
+
+    // Prefill the site's city (picked or detected) while it belongs to the
+    // chosen country, until the person chooses a city themselves.
+    useEffect(() => {
+        if (cityTouched || !selectedCity || country !== selectedCountry) return;
         const state = getStateForCity(selectedCity);
         if (!state) return; // not one of the dropdown's cities
         setFormData((prev) => (prev.city === selectedCity ? prev : { ...prev, city: selectedCity, state }));
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- getStateForCity follows selectedCountry
-    }, [selectedCity, selectedCountry, cityTouched]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- getStateForCity follows country
+    }, [selectedCity, selectedCountry, country, cityTouched]);
 
     // Don't render if authenticated
     if (isAuthenticated) {
@@ -65,6 +80,14 @@ export default function Register() {
 
     const handleChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'country') {
+            // A city of the old country makes no sense in the new one.
+            setCountryTouched(true);
+            setCountry(value);
+            setFormData((prev) => ({ ...prev, city: '', state: '' }));
+            setCityTouched(false);
+            return;
+        }
         if (name === 'city') {
             // City is a fixed dropdown of the country's known cities, so the state
             // can always be derived automatically instead of typed manually.
@@ -100,7 +123,7 @@ export default function Register() {
             <AuthShell
                 eyebrow="Create account"
                 title="Join VSK Estates."
-                subtitle="A name, a phone number and your city. You will sign in with a one-time code."
+                subtitle="Your country, name, phone number and city. You will sign in with a one-time code."
                 footer={
                     <>
                         Already have an account?{' '}
@@ -111,6 +134,29 @@ export default function Register() {
                 }
             >
                 <form onSubmit={handleSubmit} className="space-y-5">
+                    {activeCountries.length > 1 && (
+                        <div className="space-y-2">
+                            <Label htmlFor="country">Country</Label>
+                            <div className="relative">
+                                <Globe2 className={iconClass} aria-hidden />
+                                <select
+                                    id="country"
+                                    name="country"
+                                    value={countryInfo.code}
+                                    onChange={handleChange}
+                                    autoComplete="country"
+                                    className="h-12 w-full appearance-none rounded-xl border border-line bg-white pl-11 pr-3 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                                >
+                                    {activeCountries.map((c) => (
+                                        <option key={c.code} value={c.code}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    )}
+
                     <div className="space-y-2">
                         <Label htmlFor="username">Full name</Label>
                         <div className="relative">
