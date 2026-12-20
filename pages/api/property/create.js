@@ -5,6 +5,7 @@ import { withAuth } from "@/lib/middleware";
 import { uploadToCloudinary } from "@/lib/helpers";
 import { cacheDeleteByPrefix } from "@/lib/cache";
 import { invalidateListingSettings } from "@/lib/listingSettings";
+import { DEFAULT_COUNTRY, normalizeCountryCode, postalCodeRules } from "@/lib/countries";
 import formidable from "formidable";
 import fs from "fs";
 
@@ -42,6 +43,14 @@ async function handler(req, res) {
       const value = fields[name];
       return Array.isArray(value) ? value[0] : value;
     };
+
+    // The admin picks the country before the form opens. Unknown or missing
+    // means India, as it did before listings had a country.
+    const country = normalizeCountryCode(getField("country")) || DEFAULT_COUNTRY;
+    // India's 6-digit pincode is required, and older forms filled in "000000"
+    // when it was left blank. The UAE has no postal codes, so store none.
+    const pincodeRequired = postalCodeRules(country).required;
+    const pincode = getField("pincode") || (pincodeRequired ? "000000" : "");
 
     // Upload images to Cloudinary
     const imageFiles = files.images;
@@ -137,13 +146,14 @@ async function handler(req, res) {
 
     // Create property with the expanded schema structure
     const property = await Property.create({
+      country,
       title: getField("title") || "",
       address: {
         property_address: getField("address"),
         locality: getField("locality") || "",
         city: getField("city"),
         state: getField("state"),
-        pincode: getField("pincode") || "000000",
+        pincode,
       },
       property_category: getField("propertyCategory") || "residential",
       property_type: getField("propertyType") || "apartment",

@@ -17,7 +17,6 @@ import {
   ImageIcon,
   MapPin,
   Home,
-  IndianRupee,
   Bed,
   Bath,
   Maximize,
@@ -29,8 +28,8 @@ import {
   Plus,
 } from "lucide-react";
 import axios from "axios";
-import { PRICE_UNITS } from "@/lib/constants";
-import { INDIA_CITIES, INDIA_STATES, getStateForCity } from "@/lib/indiaCities";
+import { DEFAULT_COUNTRY } from "@/lib/countries";
+import { countryFormConfig, CountryBadge, MoneyPreview } from "@/components/admin/CountryFields";
 import {
   compressImage,
   compressImages,
@@ -173,6 +172,10 @@ export default function EditProperty() {
   const [compressingImages, setCompressingImages] = useState(false);
   const [toast, setToast] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(0);
+  // The listing's country, fixed once it is saved; it drives the address,
+  // currency and RERA fields below. Listings with none are India's.
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const cfg = countryFormConfig(country);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -293,6 +296,7 @@ export default function EditProperty() {
       const res = await axios.get(`/api/admin/properties?id=${id}`);
       const property = res.data.property;
 
+      setCountry(property.country || DEFAULT_COUNTRY);
       setFormData({
         title: property.title || "",
         description: property.description || "",
@@ -376,7 +380,7 @@ export default function EditProperty() {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     if (name === "city") {
-      const matchedState = getStateForCity(value);
+      const matchedState = cfg.regionForCity(value);
       setFormData((prev) => ({
         ...prev,
         city: value,
@@ -531,7 +535,7 @@ export default function EditProperty() {
       if (res.data.success) {
         showToast("Property updated successfully!");
         setTimeout(() => {
-          router.push("/admin/properties");
+          router.push(`/admin/properties?country=${country}`);
         }, 1500);
       }
     } catch (error) {
@@ -589,7 +593,7 @@ export default function EditProperty() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <Link href="/admin/properties">
+            <Link href={`/admin/properties?country=${country}`}>
               <Button variant="outline" size="icon" className="rounded-xl">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
@@ -603,6 +607,10 @@ export default function EditProperty() {
               </p>
             </div>
           </motion.div>
+
+          <div className="mb-6">
+            <CountryBadge code={country} />
+          </div>
 
           {/* Upload Progress */}
           <AnimatePresence>
@@ -879,30 +887,40 @@ export default function EditProperty() {
                     <Input
                       id="locality"
                       name="locality"
+                      list={cfg.localities.length ? "localities-datalist" : undefined}
                       value={formData.locality}
                       onChange={handleChange}
                       className="mt-1 rounded-lg"
                     />
+                    {cfg.localities.length > 0 && (
+                      <datalist id="localities-datalist">
+                        {cfg.localities
+                          .filter((l) => !formData.city || l.city === formData.city)
+                          .map((l) => (
+                            <option key={l.name} value={l.name} />
+                          ))}
+                      </datalist>
+                    )}
                   </div>
                   <div>
                     <Label htmlFor="city">City *</Label>
                     <Input
                       id="city"
                       name="city"
-                      list="india-cities-datalist"
+                      list="cities-datalist"
                       value={formData.city}
                       onChange={handleChange}
                       className="mt-1 rounded-lg"
                       required
                     />
-                    <datalist id="india-cities-datalist">
-                      {INDIA_CITIES.map((c) => (
+                    <datalist id="cities-datalist">
+                      {cfg.cities.map((c) => (
                         <option key={c.name} value={c.name} />
                       ))}
                     </datalist>
                   </div>
                   <div>
-                    <Label htmlFor="state">State *</Label>
+                    <Label htmlFor="state">{cfg.regionLabel} *</Label>
                     <select
                       id="state"
                       name="state"
@@ -911,27 +929,37 @@ export default function EditProperty() {
                       className="mt-1 w-full h-10 px-3 rounded-lg border border-input bg-background text-sm"
                       required
                     >
-                      <option value="">Select State</option>
-                      {formData.state && !INDIA_STATES.includes(formData.state) && (
+                      <option value="">Select {cfg.regionLabel}</option>
+                      {formData.state && !cfg.regions.includes(formData.state) && (
                         <option value={formData.state}>{formData.state}</option>
                       )}
-                      {INDIA_STATES.map((s) => (
+                      {cfg.regions.map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <Label htmlFor="pincode">Pincode</Label>
-                    <Input
-                      id="pincode"
-                      name="pincode"
-                      value={formData.pincode}
-                      onChange={handleChange}
-                      className="mt-1 rounded-lg"
-                    />
-                  </div>
+                  {cfg.postal.show && (
+                    <div>
+                      <Label htmlFor="pincode">
+                        {cfg.postal.label}
+                        {cfg.postal.required ? " *" : ""}
+                      </Label>
+                      <Input
+                        id="pincode"
+                        name="pincode"
+                        value={formData.pincode}
+                        onChange={handleChange}
+                        placeholder={cfg.postal.placeholder}
+                        maxLength={cfg.postal.maxLength}
+                        pattern={cfg.postal.pattern?.replace(/^\^|\$$/g, "")}
+                        inputMode="numeric"
+                        required={cfg.postal.required}
+                        className="mt-1 rounded-lg"
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -939,12 +967,12 @@ export default function EditProperty() {
               <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
                 <CardHeader className="bg-gradient-to-r from-rose-500 to-red-500 text-white">
                   <CardTitle className="flex items-center gap-2">
-                    <IndianRupee className="h-5 w-5" /> Pricing
+                    <cfg.CurrencyIcon className="h-5 w-5" /> Pricing
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="price">Price (₹) *</Label>
+                    <Label htmlFor="price">Price ({cfg.currencySymbol}) *</Label>
                     <Input
                       id="price"
                       name="price"
@@ -954,9 +982,10 @@ export default function EditProperty() {
                       className="mt-1 rounded-lg"
                       required
                     />
+                    <MoneyPreview value={formData.price} code={country} />
                   </div>
                   <div>
-                    <Label htmlFor="price_max">Price Upto (₹)</Label>
+                    <Label htmlFor="price_max">Price Upto ({cfg.currencySymbol})</Label>
                     <Input
                       id="price_max"
                       name="price_max"
@@ -966,9 +995,10 @@ export default function EditProperty() {
                       placeholder="Only if this is a price range"
                       className="mt-1 rounded-lg"
                     />
+                    <MoneyPreview value={formData.price_max} code={country} />
                   </div>
                   <div>
-                    <Label htmlFor="price_per_sqft">Price per Unit</Label>
+                    <Label htmlFor="price_per_sqft">Price per Unit ({cfg.currencySymbol})</Label>
                     <Input
                       id="price_per_sqft"
                       name="price_per_sqft"
@@ -987,7 +1017,11 @@ export default function EditProperty() {
                       onChange={handleChange}
                       className="mt-1 w-full h-10 px-3 rounded-lg border border-input bg-background"
                     >
-                      {PRICE_UNITS.map((unit) => (
+                      {formData.price_unit &&
+                        !cfg.priceUnits.some((u) => u.value === formData.price_unit) && (
+                          <option value={formData.price_unit}>{formData.price_unit}</option>
+                        )}
+                      {cfg.priceUnits.map((unit) => (
                         <option key={unit.value} value={unit.value}>
                           {unit.label}
                         </option>
@@ -996,7 +1030,7 @@ export default function EditProperty() {
                   </div>
                   <div>
                     <Label htmlFor="maintenance_charges">
-                      Maintenance Charges
+                      Maintenance Charges ({cfg.currencySymbol}/month)
                     </Label>
                     <Input
                       id="maintenance_charges"
@@ -1491,7 +1525,7 @@ export default function EditProperty() {
                         />
                       </div>
                       <div>
-                        <Label htmlFor="rera_number">RERA Number</Label>
+                        <Label htmlFor="rera_number">{cfg.reraLabel}</Label>
                         <Input
                           id="rera_number"
                           name="rera_number"
@@ -1613,6 +1647,7 @@ export default function EditProperty() {
                         name="contact_phone"
                         value={formData.contact_phone}
                         onChange={handleChange}
+                        placeholder={cfg.phonePlaceholder}
                         className="mt-1 rounded-lg"
                       />
                     </div>

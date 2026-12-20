@@ -6,6 +6,8 @@ import { withAuth } from "@/lib/middleware";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/lib/helpers";
 import { cacheDeleteByPrefix } from "@/lib/cache";
 import { invalidateListingSettings } from "@/lib/listingSettings";
+import { asString, literalRegExp } from "@/lib/sanitize";
+import { DEFAULT_COUNTRY, countryFilter, normalizeCountryCode } from "@/lib/countries";
 import formidable from "formidable";
 import { v2 as cloudinary } from "cloudinary";
 
@@ -53,6 +55,20 @@ const getProperty = async (req, res) => {
   return res.status(200).json({ success: true, property });
 };
 
+// Listings per country, for the admin's country tabs: { IN: 13, AE: 6 }.
+// Listings with no country are India's, as in countryFilter().
+const countsByCountry = async () => {
+  const rows = await Property.aggregate([
+    { $group: { _id: { $ifNull: ["$country", DEFAULT_COUNTRY] }, count: { $sum: 1 } } },
+  ]);
+  const counts = {};
+  for (const row of rows) {
+    const code = normalizeCountryCode(row._id) || row._id || DEFAULT_COUNTRY;
+    counts[code] = (counts[code] || 0) + row.count;
+  }
+  return counts;
+};
+
 const getProperties = async (req, res) => {
   if (req.query.id) {
     try {
@@ -63,35 +79,43 @@ const getProperties = async (req, res) => {
     }
   }
   try {
-    const { page = 1, search = "" } = req.query;
+    const page = Math.max(1, parseInt(asString(req.query.page), 10) || 1);
+    const search = asString(req.query.search).trim();
+    // ?country=AE narrows the list; anything else (or nothing) lists all.
+    const country = normalizeCountryCode(asString(req.query.country));
     const limit = 12;
-    const skip = (parseInt(page) - 1) * limit;
+    const skip = (page - 1) * limit;
 
-    const query = search
-      ? {
-          $or: [
-            { "address.city": { $regex: search, $options: "i" } },
-            { "address.state": { $regex: search, $options: "i" } },
-            { property_type: { $regex: search, $options: "i" } },
-          ],
-        }
-      : {};
+    const query = {};
+    if (country) Object.assign(query, countryFilter(country));
+    if (search) {
+      const pattern = literalRegExp(search);
+      query.$or = [
+        { title: pattern },
+        { "address.city": pattern },
+        { "address.locality": pattern },
+        { "address.state": pattern },
+        { property_type: pattern },
+      ];
+    }
 
-    const [properties, total] = await Promise.all([
+    const [properties, total, countryCounts] = await Promise.all([
       Property.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .populate("uploaded_by", "username email"),
       Property.countDocuments(query),
+      countsByCountry(),
     ]);
 
     res.status(200).json({
       success: true,
       properties,
       totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
+      currentPage: page,
       total,
+      countryCounts,
     });
   } catch (error) {
     console.error("Get admin properties error:", error);

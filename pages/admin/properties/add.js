@@ -13,7 +13,6 @@ import {
   Loader2,
   Building,
   MapPin,
-  IndianRupee,
   Bed,
   Bath,
   Square,
@@ -33,8 +32,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { PRICE_UNITS } from "@/lib/constants";
-import { INDIA_CITIES, INDIA_STATES, getStateForCity } from "@/lib/indiaCities";
+import { normalizeCountryCode } from "@/lib/countries";
+import {
+  countryFormConfig,
+  CountryBadge,
+  CountryChooser,
+  MoneyPreview,
+} from "@/components/admin/CountryFields";
 import {
   compressImage,
   compressImages,
@@ -181,6 +185,11 @@ export default function AddProperty() {
   const [activeSection, setActiveSection] = useState(0);
   const [mounted, setMounted] = useState(false);
 
+  // Chosen before the form opens (?country=AE). Until then the page shows the
+  // country chooser; the listing is saved in this country.
+  const country = normalizeCountryCode(router.query.country);
+  const cfg = countryFormConfig(country);
+
   // Builder + Brochure (residential project details)
   const [builders, setBuilders] = useState([]);
   const [newBuilderMode, setNewBuilderMode] = useState(false);
@@ -274,6 +283,20 @@ export default function AddProperty() {
     setMounted(true);
   }, []);
 
+  // Switching country (the badge's "Change") clears what belongs to the old one.
+  useEffect(() => {
+    if (!country) return;
+    const next = countryFormConfig(country);
+    setFormData((prev) => ({
+      ...prev,
+      city: "",
+      state: "",
+      pincode: "",
+      locality: "",
+      priceUnit: next.defaultUnit,
+    }));
+  }, [country]);
+
   useEffect(() => {
     fetch("/api/admin/builders")
       .then((res) => res.json())
@@ -296,7 +319,7 @@ export default function AddProperty() {
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     if (name === "city") {
-      const matchedState = getStateForCity(value);
+      const matchedState = cfg.regionForCity(value);
       setFormData((prev) => ({
         ...prev,
         city: value,
@@ -399,6 +422,7 @@ export default function AddProperty() {
       setUploadProgress(20);
 
       const form = new FormData();
+      form.append("country", country);
 
       // Append all form fields
       Object.keys(formData).forEach((key) => {
@@ -435,7 +459,7 @@ export default function AddProperty() {
       if (data.success) {
         setUploadProgress(100);
         showToast("Property created successfully! 🎉", "success");
-        setTimeout(() => router.push("/admin/properties"), 1500);
+        setTimeout(() => router.push(`/admin/properties?country=${country}`), 1500);
       } else {
         showToast(data.message || "Failed to create property", "error");
         setUploadProgress(0);
@@ -450,7 +474,7 @@ export default function AddProperty() {
   };
 
   // Show loading while mounted state is initializing
-  if (!mounted) {
+  if (!mounted || !router.isReady) {
     return (
       <Layout>
         <div className="flex items-center justify-center min-h-[60vh]">
@@ -475,7 +499,7 @@ export default function AddProperty() {
   const sections = [
     { title: "Basic Info", icon: Building },
     { title: "Location", icon: MapPin },
-    { title: "Pricing", icon: IndianRupee },
+    { title: "Pricing", icon: cfg.CurrencyIcon },
     { title: "Specifications", icon: Layers },
     { title: "Features", icon: Home },
     { title: "Amenities", icon: Car },
@@ -499,7 +523,7 @@ export default function AddProperty() {
           {/* Header */}
           <div className="mb-8">
             <Link
-              href="/admin/properties"
+              href={country ? `/admin/properties?country=${country}` : "/admin/properties"}
               className="inline-flex items-center text-primary hover:underline mb-4"
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
@@ -514,11 +538,23 @@ export default function AddProperty() {
                   Add New Property
                 </h1>
                 <p className="text-gray-500">
-                  Fill in the details to list a new property
+                  {country
+                    ? `Fill in the details to list a new property in ${cfg.shortName}`
+                    : "First, choose the country"}
                 </p>
               </div>
             </div>
+            {country && (
+              <div className="mt-4">
+                <CountryBadge code={country} changeHref="/admin/properties/add" />
+              </div>
+            )}
           </div>
+
+          {!country ? (
+            <CountryChooser hrefFor={(code) => `/admin/properties/add?country=${code}`} />
+          ) : (
+          <>
 
           {/* Progress Bar */}
           {loading && (
@@ -730,23 +766,33 @@ export default function AddProperty() {
                       <Label>Locality/Area</Label>
                       <Input
                         name="locality"
+                        list={cfg.localities.length ? "localities-datalist" : undefined}
                         value={formData.locality}
                         onChange={handleInputChange}
-                        placeholder="e.g., Banjara Hills"
+                        placeholder={cfg.code === "AE" ? "e.g., Dubai Marina" : "e.g., Banjara Hills"}
                       />
+                      {cfg.localities.length > 0 && (
+                        <datalist id="localities-datalist">
+                          {cfg.localities
+                            .filter((l) => !formData.city || l.city === formData.city)
+                            .map((l) => (
+                              <option key={l.name} value={l.name} />
+                            ))}
+                        </datalist>
+                      )}
                     </div>
                     <div>
                       <Label>City *</Label>
                       <Input
                         name="city"
-                        list="india-cities-datalist"
+                        list="cities-datalist"
                         value={formData.city}
                         onChange={handleInputChange}
                         placeholder="City"
                         required
                       />
-                      <datalist id="india-cities-datalist">
-                        {INDIA_CITIES.map((c) => (
+                      <datalist id="cities-datalist">
+                        {cfg.cities.map((c) => (
                           <option key={c.name} value={c.name} />
                         ))}
                       </datalist>
@@ -754,7 +800,7 @@ export default function AddProperty() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label>State *</Label>
+                      <Label>{cfg.regionLabel} *</Label>
                       <select
                         name="state"
                         value={formData.state}
@@ -762,25 +808,32 @@ export default function AddProperty() {
                         required
                         className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm"
                       >
-                        <option value="">Select State</option>
-                        {INDIA_STATES.map((s) => (
+                        <option value="">Select {cfg.regionLabel}</option>
+                        {cfg.regions.map((s) => (
                           <option key={s} value={s}>
                             {s}
                           </option>
                         ))}
                       </select>
                     </div>
-                    <div>
-                      <Label>Pincode *</Label>
-                      <Input
-                        name="pincode"
-                        value={formData.pincode}
-                        onChange={handleInputChange}
-                        placeholder="6-digit pincode"
-                        maxLength={6}
-                        required
-                      />
-                    </div>
+                    {cfg.postal.show && (
+                      <div>
+                        <Label>
+                          {cfg.postal.label}
+                          {cfg.postal.required ? " *" : ""}
+                        </Label>
+                        <Input
+                          name="pincode"
+                          value={formData.pincode}
+                          onChange={handleInputChange}
+                          placeholder={cfg.postal.placeholder}
+                          maxLength={cfg.postal.maxLength}
+                          pattern={cfg.postal.pattern?.replace(/^\^|\$$/g, "")}
+                          inputMode="numeric"
+                          required={cfg.postal.required}
+                        />
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -926,12 +979,12 @@ export default function AddProperty() {
                       />
                     </div>
                     <div>
-                      <Label>RERA Number</Label>
+                      <Label>{cfg.reraLabel}</Label>
                       <Input
                         name="reraNumber"
                         value={formData.reraNumber}
                         onChange={handleInputChange}
-                        placeholder="RERA registration number"
+                        placeholder={cfg.code === "AE" ? "RERA permit number" : "RERA registration number"}
                       />
                       <div className="mt-2 flex items-center gap-2">
                         <input
@@ -988,14 +1041,14 @@ export default function AddProperty() {
               <Card className="shadow-lg">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <IndianRupee className="h-5 w-5 text-primary" />
+                    <cfg.CurrencyIcon className="h-5 w-5 text-primary" />
                     Pricing Details
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label>Price (₹) *</Label>
+                      <Label>Price ({cfg.currencySymbol}) *</Label>
                       <Input
                         name="price"
                         type="number"
@@ -1004,9 +1057,10 @@ export default function AddProperty() {
                         placeholder="Starting price"
                         required
                       />
+                      <MoneyPreview value={formData.price} code={country} />
                     </div>
                     <div>
-                      <Label>Price Upto (₹)</Label>
+                      <Label>Price Upto ({cfg.currencySymbol})</Label>
                       <Input
                         name="priceMax"
                         type="number"
@@ -1014,11 +1068,12 @@ export default function AddProperty() {
                         onChange={handleInputChange}
                         placeholder="Only if this is a price range (e.g., project with multiple unit sizes)"
                       />
+                      <MoneyPreview value={formData.priceMax} code={country} />
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label>Price per Unit (₹)</Label>
+                      <Label>Price per Unit ({cfg.currencySymbol})</Label>
                       <Input
                         name="pricePerSqft"
                         type="number"
@@ -1035,7 +1090,7 @@ export default function AddProperty() {
                         onChange={handleInputChange}
                         className="w-full px-3 py-2 border rounded-md"
                       >
-                        {PRICE_UNITS.map((unit) => (
+                        {cfg.priceUnits.map((unit) => (
                           <option key={unit.value} value={unit.value}>
                             {unit.label}
                           </option>
@@ -1045,7 +1100,7 @@ export default function AddProperty() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label>Maintenance Charges (₹/month)</Label>
+                      <Label>Maintenance Charges ({cfg.currencySymbol}/month)</Label>
                       <Input
                         name="maintenanceCharges"
                         type="number"
@@ -1386,7 +1441,7 @@ export default function AddProperty() {
                         name="contactPhone"
                         value={formData.contactPhone}
                         onChange={handleInputChange}
-                        placeholder="10-digit phone number"
+                        placeholder={cfg.phonePlaceholder}
                       />
                     </div>
                     <div>
@@ -1550,6 +1605,8 @@ export default function AddProperty() {
               )}
             </div>
           </form>
+          </>
+          )}
         </div>
       </div>
     </Layout>

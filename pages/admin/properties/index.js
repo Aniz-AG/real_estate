@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import axios from "axios";
 import { formatMoneyFull } from "@/lib/money";
-import { DEFAULT_COUNTRY, resolveCountry } from "@/lib/countries";
+import { COUNTRY_CODES, DEFAULT_COUNTRY, normalizeCountryCode, resolveCountry } from "@/lib/countries";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Toast Component
@@ -93,6 +93,12 @@ export default function ManageProperties() {
   // { withNumber, shown, rera_mode } for the RERA bar above the grid
   const [reraStats, setReraStats] = useState(null);
   const [bulkRera, setBulkRera] = useState(false);
+  // { IN: 13, AE: 6 }: listings per country, for the tabs.
+  const [countryCounts, setCountryCounts] = useState({});
+  // The country tab lives in the URL (?country=AE) so it survives a reload
+  // and the edit page's back link. No country means all of them.
+  const country = normalizeCountryCode(router.query.country);
+  const addHref = country ? `/admin/properties/add?country=${country}` : "/admin/properties/add";
 
   const showToast = (message, type = "success") => {
     setToast({ message, type });
@@ -121,7 +127,7 @@ export default function ManageProperties() {
       fetchProperties();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
-  }, [page, isAuthenticated, user, mounted]);
+  }, [page, country, isAuthenticated, user, mounted]);
 
   useEffect(() => {
     if (mounted && isAuthenticated && user?.role === "admin") fetchReraStats();
@@ -162,12 +168,13 @@ export default function ManageProperties() {
   const fetchProperties = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(
-        `/api/admin/properties?page=${page}&search=${searchQuery}`,
-      );
+      const params = new URLSearchParams({ page: String(page), search: searchQuery });
+      if (country) params.set("country", country);
+      const res = await axios.get(`/api/admin/properties?${params}`);
       setProperties(res.data.properties || []);
       setTotalPages(res.data.totalPages || 1);
       setTotal(res.data.total || 0);
+      setCountryCounts(res.data.countryCounts || {});
     } catch (error) {
       console.error("Error fetching properties:", error);
       showToast("Failed to fetch properties", "error");
@@ -181,6 +188,17 @@ export default function ManageProperties() {
     setPage(1);
     fetchProperties();
   };
+
+  const selectCountry = (code) => {
+    setPage(1);
+    router.push(
+      { pathname: router.pathname, query: code ? { country: code } : {} },
+      undefined,
+      { shallow: true },
+    );
+  };
+
+  const allCount = Object.values(countryCounts).reduce((sum, n) => sum + n, 0);
 
   const handleDelete = async (id) => {
     if (!confirm("Are you sure you want to delete this property?")) return;
@@ -277,18 +295,49 @@ export default function ManageProperties() {
                   Manage Properties
                 </h1>
                 <p className="text-muted-foreground">
-                  {total} total properties
+                  {total} {country ? `in ${resolveCountry(country).short_name}` : "total properties"}
                 </p>
               </div>
             </div>
 
-            <Link href="/admin/properties/add" className="w-full md:w-auto">
+            <Link href={addHref} className="w-full md:w-auto">
               <Button className="bg-gradient-to-r from-primary to-blue-600 hover:from-primary/90 hover:to-blue-600/90 rounded-xl shadow-lg shadow-primary/25 w-full md:w-auto">
                 <Plus className="h-5 w-5 mr-2" />
-                Add Property
+                {country ? `Add listing in ${resolveCountry(country).short_name}` : "Add Property"}
               </Button>
             </Link>
           </motion.div>
+
+          {/* Country tabs: each country's listings, and where "Add" puts a new one */}
+          <nav aria-label="Country" className="mb-6 flex flex-wrap gap-2">
+            {[null, ...COUNTRY_CODES].map((code) => {
+              const active = code === country;
+              const label = code ? resolveCountry(code).short_name : "All countries";
+              const count = code ? countryCounts[code] || 0 : allCount;
+              return (
+                <button
+                  key={code || "all"}
+                  type="button"
+                  onClick={() => selectCountry(code)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+                    active
+                      ? "border-gray-900 bg-gray-900 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
+                  }`}
+                >
+                  {label}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs ${
+                      active ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
 
           {/* Search */}
           <motion.form
@@ -373,12 +422,14 @@ export default function ManageProperties() {
                 No Properties Found
               </h3>
               <p className="text-gray-500 mb-6">
-                Start by adding your first property
+                {country
+                  ? `No listings in ${resolveCountry(country).short_name} yet`
+                  : "Start by adding your first property"}
               </p>
-              <Link href="/admin/properties/add">
+              <Link href={addHref}>
                 <Button className="rounded-xl">
                   <Plus className="h-5 w-5 mr-2" />
-                  Add Property
+                  {country ? `Add listing in ${resolveCountry(country).short_name}` : "Add Property"}
                 </Button>
               </Link>
             </motion.div>
