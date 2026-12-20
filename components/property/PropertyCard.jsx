@@ -2,6 +2,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowUpRight, BadgeCheck, Heart, MapPin, Maximize2, BedDouble, Bath, Eye, Share2 } from "lucide-react";
 import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
+import { propertyPath } from "@/lib/countryRoutes";
 import { formatLabel } from "@/lib/utils";
 import {
   displayPrice,
@@ -78,7 +79,7 @@ function SpecRow({ property, className }) {
  */
 export function FeatureCard({ property, index = 0, className, priority = false }) {
   const n = String(index + 1).padStart(2, "0");
-  const href = `/property/${property._id}`;
+  const href = propertyPath(property);
   const location = property.address?.locality || property.address?.city;
   return (
     <Link
@@ -156,7 +157,7 @@ export function ListingCard({
   className,
   priority = false,
 }) {
-  const href = `/property/${property._id}`;
+  const href = propertyPath(property);
   const isList = layout === "list";
   const photos = property.photos?.length || 0;
 

@@ -2,9 +2,11 @@ import React from 'react';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
 import SeoHead from '@/components/SeoHead';
+import { useCountryHref } from '@/lib/useCountryRoute';
 import { ArrowRight } from 'lucide-react';
 
 export default function Custom404() {
+    const to = useCountryHref();
     return (
         <Layout>
             <SeoHead title="Page not found" description="The page you are looking for does not exist or has moved." />
@@ -19,14 +21,14 @@ export default function Custom404() {
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
                         <Link
-                            href="/browse"
+                            href={to("/browse")}
                             className="inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-terracotta-600"
                         >
                             Browse properties
                             <ArrowRight className="h-4 w-4" aria-hidden />
                         </Link>
                         <Link
-                            href="/"
+                            href={to("/")}
                             className="inline-flex h-12 items-center rounded-full border border-ink/20 bg-white px-6 text-sm font-semibold text-ink transition-colors hover:border-ink"
                         >
                             Go home

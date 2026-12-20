@@ -18,6 +18,8 @@ import { TOP_CITIES } from "@/redux/slices/propertySlice";
 import { rememberCity } from "@/lib/cityPreference";
 import { citiesFor, communitiesFor, communityHref, UAE_CITIES } from "@/lib/countryCities";
 import { countryPlace, resolveCountry } from "@/lib/countries";
+import { splitCountryPath } from "@/lib/countryRoutes";
+import { useCountryHref } from "@/lib/useCountryRoute";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -103,6 +105,8 @@ const Navbar = () => {
   const multiCountry = activeCountries.length > 1;
   const countryName = resolveCountry(selectedCountry).short_name;
   const buyMenuData = buyMenuFor(selectedCountry);
+  // Links to country pages stay in the country being browsed.
+  const to = useCountryHref();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [citySearch, setCitySearch] = useState("");
@@ -213,7 +217,8 @@ const Navbar = () => {
           { label: "Register", href: "/register" },
         ];
 
-  const pathname = router.pathname;
+  // The page without its country prefix: /ae/browse?x → /browse.
+  const pathname = splitCountryPath(router.asPath.split(/[?#]/)[0]).path;
   const close = () => setActiveDropdown(null);
 
   // Called as a function (not <CityList/>) so the search input keeps focus across renders.
@@ -286,7 +291,7 @@ const Navbar = () => {
             {matchingCommunities.map((community) => (
               <Link
                 key={community.name}
-                href={communityHref(community)}
+                href={to(communityHref(community))}
                 onClick={() => pickCommunity(community)}
                 className="flex items-baseline justify-between gap-2 truncate rounded-lg px-3 py-1.5 text-sm text-ink-soft transition-colors hover:bg-mist hover:text-ink"
               >
@@ -336,7 +341,7 @@ const Navbar = () => {
           <div className="flex h-16 items-center justify-between gap-4" ref={dropdownRef}>
             {/* Logo + city */}
             <div className="flex min-w-0 items-center gap-3">
-              <Link href="/" className="flex shrink-0 items-center" aria-label="VSK Estates home">
+              <Link href={to("/")} className="flex shrink-0 items-center" aria-label="VSK Estates home">
                 <img
                   src="/logo.png"
                   alt="VSK Estates"
@@ -434,7 +439,7 @@ const Navbar = () => {
                             {items.map((item) => (
                               <li key={item.label}>
                                 <Link
-                                  href={item.href}
+                                  href={to(item.href)}
                                   onClick={close}
                                   className={cn(
                                     "inline-flex items-center gap-2 text-sm transition-colors hover:text-terracotta-700",
@@ -454,7 +459,7 @@ const Navbar = () => {
                         </div>
                       ))}
                       <Link
-                        href="/browse"
+                        href={to("/browse")}
                         onClick={close}
                         className="group flex flex-col justify-between rounded-tile bg-ink p-5 text-white"
                       >
@@ -479,7 +484,7 @@ const Navbar = () => {
                 return (
                   <Link
                     key={link.href}
-                    href={link.href}
+                    href={to(link.href)}
                     className={cn(
                       "relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
                       active ? "text-ink" : "text-ink-soft hover:text-ink",
@@ -538,7 +543,7 @@ const Navbar = () => {
                       {loginMenuData.map((item) => (
                         <Link
                           key={item.href}
-                          href={item.href}
+                          href={to(item.href)}
                           onClick={close}
                           className="block rounded-xl px-3 py-2.5 text-sm text-ink-soft transition-colors hover:bg-mist hover:text-ink"
                         >
@@ -659,7 +664,7 @@ const Navbar = () => {
                       {matchingCommunities.slice(0, 8).map((community) => (
                         <Link
                           key={community.name}
-                          href={communityHref(community)}
+                          href={to(communityHref(community))}
                           onClick={() => pickCommunity(community)}
                           className="rounded-full border border-line bg-white px-3 py-1.5 text-sm text-ink-soft"
                         >
@@ -675,7 +680,7 @@ const Navbar = () => {
                 {[{ label: "Home", href: "/" }, ...NAV_LINKS, { label: "Contact", href: "/contact" }].map((link) => (
                   <Link
                     key={link.href}
-                    href={link.href}
+                    href={to(link.href)}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={cn(
                       "flex items-center justify-between border-b border-line py-3.5 font-display text-xl font-light",
@@ -707,7 +712,7 @@ const Navbar = () => {
                     {loginMenuData.map((item) => (
                       <Link
                         key={item.href}
-                        href={item.href}
+                        href={to(item.href)}
                         onClick={() => setIsMobileMenuOpen(false)}
                         className="block rounded-xl px-3 py-2.5 text-sm text-ink-soft hover:bg-mist"
                       >
@@ -750,7 +755,7 @@ const Navbar = () => {
                 <Ruler className="h-4 w-4 shrink-0 text-terracotta-700" />
                 <span>
                   {selectedCountry === "AE" ? "Need to convert sq.ft and sq.m?" : "Need to convert Bigha, Gaj or Acre?"}{" "}
-                  <Link href="/area-converter" onClick={() => setIsMobileMenuOpen(false)} className="font-semibold underline underline-offset-2">
+                  <Link href={to("/area-converter")} onClick={() => setIsMobileMenuOpen(false)} className="font-semibold underline underline-offset-2">
                     Area converter
                   </Link>
                 </span>

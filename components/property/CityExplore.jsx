@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { ListingCard, ListingCardSkeleton } from "@/components/property/PropertyCard";
 import { EASE, VIEWPORT, staggerChild, staggerParent } from "@/components/motion/Reveal";
 import { pluralize } from "@/lib/format";
+import { useCountryHref } from "@/lib/useCountryRoute";
 import { cn } from "@/lib/utils";
 
 const sameCity = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
@@ -79,6 +80,7 @@ export function ExploreOtherCities({
   className,
 }) {
   const otherCities = cities.filter((c) => c?.city && !excludeCities.some((x) => sameCity(x, c.city)));
+  const to = useCountryHref();
   const otherListings = listings
     .filter((p) => !excludeCities.some((x) => sameCity(x, p?.address?.city)))
     .slice(0, limit);
@@ -123,7 +125,7 @@ export function ExploreOtherCities({
                     {chip}
                   </button>
                 ) : (
-                  <Link href={`/browse?city=${encodeURIComponent(c.city)}`} className={chipClass}>
+                  <Link href={to(`/browse?city=${encodeURIComponent(c.city)}`)} className={chipClass}>
                     {chip}
                   </Link>
                 )}

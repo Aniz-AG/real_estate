@@ -4,6 +4,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion
 import { ArrowUpRight, BadgeCheck, MapPin, Newspaper, Phone, Ruler } from "lucide-react";
 import { Reveal, MaskLines, EASE } from "@/components/motion/Reveal";
 import { pluralize } from "@/lib/format";
+import { countryPath } from "@/lib/countryRoutes";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ function whyCards(topCities, reraOnListings, country) {
       body: uae
         ? "Convert sq.ft, sq.m and more before you compare prices."
         : "Convert Gaj, Bigha, Acre and more before you compare prices.",
-      href: "/area-converter",
+      href: countryPath(country, "/area-converter"),
       cta: "Open converter",
     },
     {

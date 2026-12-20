@@ -12,8 +12,10 @@ import { Mail, Phone, MapPin, User, LogOut, Heart, Loader2, Edit } from 'lucide-
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import Loader from '@/components/Loader';
+import { useCountryHref } from '@/lib/useCountryRoute';
 
 export default function Profile() {
+    const to = useCountryHref();
     const router = useRouter();
     const dispatch = useDispatch();
     const { user, isAuthenticated, loading } = useSelector((state) => state.user);
@@ -127,7 +129,7 @@ export default function Profile() {
                                     <Edit className="h-4 w-4" />
                                     Edit Profile
                                 </Button>
-                                <Link href="/browse">
+                                <Link href={to("/browse")}>
                                     <Button variant="outline" size="lg">
                                         Browse Properties
                                     </Button>

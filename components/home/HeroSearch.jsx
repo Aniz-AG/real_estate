@@ -5,6 +5,7 @@ import { Banknote, ChevronDown, Home as HomeIcon, IndianRupee, MapPin, Search, X
 import { TOP_CITIES } from "@/redux/slices/propertySlice";
 import { DEFAULT_COUNTRY, resolveCountry } from "@/lib/countries";
 import { citiesFor } from "@/lib/countryCities";
+import { countryPath } from "@/lib/countryRoutes";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -247,10 +248,9 @@ export default function HeroSearch({ activeTab, selectedCity, className, country
       params.set("areaUnit", sizeUnit);
     }
 
-    if (country !== DEFAULT_COUNTRY) params.set("country", country);
-
-    const destination = activeTab === "buy" ? "/browse" : "/new-projects";
-    router.push(`${destination}?${params.toString()}`);
+    const destination = countryPath(country, activeTab === "buy" ? "/browse" : "/new-projects");
+    const qs = params.toString();
+    router.push(qs ? `${destination}?${qs}` : destination);
   };
 
   const getPropertyTypeLabel = () => {

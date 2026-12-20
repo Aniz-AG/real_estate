@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { optimizeImage, PLACEHOLDER_IMAGE } from "@/lib/images";
+import { propertyPath } from "@/lib/countryRoutes";
 import { ArrowUpRight, Building2, MapPin } from "lucide-react";
 import { cn, formatLabel } from "@/lib/utils";
 import { displayPrice, possessionLabel, propertyLocation } from "@/lib/format";
@@ -80,7 +81,7 @@ export default function ProjectCard({ project, variant = "row" }) {
   const title = project.project_name || project.title || "Project";
   const location = propertyLocation(project) || "Location on request";
   const price = displayPrice(project);
-  const href = `/property/${project._id}`;
+  const href = propertyPath(project);
 
   const priceBlock = (
     <div className="min-w-0">

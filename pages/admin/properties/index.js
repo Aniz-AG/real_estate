@@ -33,6 +33,7 @@ import {
 import axios from "axios";
 import { formatMoneyFull } from "@/lib/money";
 import { COUNTRY_CODES, DEFAULT_COUNTRY, normalizeCountryCode, resolveCountry } from "@/lib/countries";
+import { propertyPath } from "@/lib/countryRoutes";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Toast Component
@@ -529,7 +530,7 @@ export default function ManageProperties() {
                         {/* Actions */}
                         <div className="flex flex-col sm:flex-row gap-2 pt-3 border-t">
                           <Link
-                            href={`/property/${property._id}`}
+                            href={propertyPath(property)}
                             className="flex-1"
                           >
                             <Button

@@ -8,6 +8,7 @@ import { ListingCard } from "@/components/property/PropertyCard";
 import { optimizeImage } from "@/lib/images";
 import { countryContent } from "@/lib/countryContent";
 import { countryPlace } from "@/lib/countries";
+import { countryPath } from "@/lib/countryRoutes";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -15,12 +16,12 @@ import { cn } from "@/lib/utils";
 // a few facts, its top cities, a handful of listings and its builders. Each
 // country's button opens that country's home page.
 //
-// The link is /?country=XX, which _app.js saves as the visitor's pick, so it
-// works without JavaScript and for crawlers too. When Phase 4c adds country
-// URLs, countryHomeHref() becomes /ae and /in.
-const countryHomeHref = (code) => `/?country=${code}`;
+// The links are the country's own URLs (/ae, /ae/browse); opening one saves
+// that country as the visitor's pick (_app.js), and they work without
+// JavaScript and for crawlers too.
+const countryHomeHref = (code) => countryPath(code, "/");
 const countryBrowseHref = (code, city) =>
-  `/browse?country=${code}${city ? `&city=${encodeURIComponent(city)}` : ""}`;
+  countryPath(code, city ? `/browse?city=${encodeURIComponent(city)}` : "/browse");
 
 export default function International({ sections }) {
   const { selectedCountry } = useSelector((state) => state.property);

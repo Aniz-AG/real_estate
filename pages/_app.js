@@ -7,6 +7,7 @@ import { getMyProfile } from '@/redux/slices/userSlice';
 import { setSelectedCity, setSelectedCountry, setActiveCountries } from '@/redux/slices/propertySlice';
 import { canonicalCity, isKnownCity, readStoredCity, rememberCity, storeCity } from '@/lib/cityPreference';
 import { DEFAULT_COUNTRY, normalizeCountryCode } from '@/lib/countries';
+import { splitCountryPath } from '@/lib/countryRoutes';
 import {
     bannerDismissed,
     countryFromTimezone,
@@ -49,13 +50,17 @@ function AuthWrapper({ children }) {
         (prefix) => router.pathname === prefix || router.pathname.startsWith(`${prefix}/`),
     );
 
-    // The country being browsed, before anything country-scoped loads: a
-    // ?country= link (saved as a pick), else the saved cookie, else India.
-    // Re-read on every navigation so a ?country= link followed inside the
-    // site applies too.
+    // The country being browsed, before anything country-scoped loads: the
+    // URL's /in or /ae (Phase 4c), else a ?country= link; else the saved
+    // cookie, else India. A URL in another country than the saved one is a
+    // pick (the visitor followed a link there); the same country keeps its
+    // source, so a first visit's "default" stays open to the account's
+    // country and the banner. Re-read on every navigation.
     useEffect(() => {
-        const fromUrl = normalizeCountryCode(new URLSearchParams(window.location.search).get('country'));
-        if (fromUrl) saveCountryPreference(fromUrl, 'manual');
+        const fromUrl =
+            splitCountryPath(window.location.pathname).country ||
+            normalizeCountryCode(new URLSearchParams(window.location.search).get('country'));
+        if (fromUrl && fromUrl !== readCountryPreference().country) saveCountryPreference(fromUrl, 'manual');
         const code = fromUrl || readCountryPreference().country || DEFAULT_COUNTRY;
         // Moving between countries: show the city remembered for the new one.
         if (lastCountry.current && lastCountry.current !== code) {
@@ -85,14 +90,22 @@ function AuthWrapper({ children }) {
     }, [dispatch]);
 
     // A signed-in account's country applies unless the visitor picked one by
-    // hand. It reloads once, so every section is fetched for that country.
+    // hand. It loads the page again in that country (/in/browse becomes
+    // /ae/browse), so every section is fetched for it. A listing stays put:
+    // it belongs to its own country.
     useEffect(() => {
         if (isCheckingAuth || !countryReady || activeCountries.length === 0) return;
         const account = normalizeCountryCode(user?.country);
         if (!account || !activeCountries.some((c) => c.code === account)) return;
         if (readCountryPreference().source === 'manual') return;
-        const saved = saveCountryPreference(account, 'profile');
-        if (saved && account !== selectedCountry) window.location.reload();
+        if (account === selectedCountry) {
+            saveCountryPreference(account, 'profile');
+            return;
+        }
+        const { country: urlCountry, path } = splitCountryPath(window.location.pathname);
+        if (urlCountry && path.startsWith('/property/')) return;
+        if (urlCountry) switchCountry(account, 'profile');
+        else if (saveCountryPreference(account, 'profile')) window.location.reload();
     }, [isCheckingAuth, countryReady, activeCountries, user?._id, user?.country, selectedCountry]);
 
     // Signed out, no pick yet: if the visitor seems to be in another active
@@ -262,10 +275,14 @@ function AuthWrapper({ children }) {
 }
 
 function AppContent({ Component, pageProps }) {
+    // A country page starts fresh when the country changes (/in → /ae), so no
+    // state from the other country carries over.
+    const router = useRouter();
+    const pageKey = typeof router.query.cc === 'string' ? router.query.cc : undefined;
     return (
         <AuthWrapper>
             <RouteProgressBar />
-            <Component {...pageProps} />
+            <Component key={pageKey} {...pageProps} />
             <Toaster
                 position="top-center"
                 containerStyle={{

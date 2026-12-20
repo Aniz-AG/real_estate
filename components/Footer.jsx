@@ -11,6 +11,7 @@ import {
   Linkedin,
   Youtube,
 } from "lucide-react";
+import { useCountryHref } from "@/lib/useCountryRoute";
 import { fetchSiteSettings, OFFICE_DEFAULTS as DEFAULT_SETTINGS } from "@/lib/siteSettings";
 
 const COLUMNS = [
@@ -41,6 +42,7 @@ const COLUMNS = [
 ];
 
 const Footer = () => {
+  const to = useCountryHref();
   const currentYear = new Date().getFullYear();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   // Only claim RERA numbers are on listings while some listing shows one.
@@ -83,7 +85,7 @@ const Footer = () => {
           </div>
           <div className="flex flex-wrap gap-3 lg:justify-end">
             <Link
-              href="/browse"
+              href={to("/browse")}
               className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-ink transition-colors hover:bg-sand"
             >
               Browse properties
@@ -147,7 +149,7 @@ const Footer = () => {
               <ul className="mt-5 space-y-3 text-sm">
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="text-white/75 transition-colors hover:text-white">
+                    <Link href={to(l.href)} className="text-white/75 transition-colors hover:text-white">
                       {l.label}
                     </Link>
                   </li>

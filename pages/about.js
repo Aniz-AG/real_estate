@@ -10,6 +10,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { OFFICE_DEFAULTS, officeAddress } from "@/lib/siteSettings";
 import { cn } from "@/lib/utils";
+import { useCountryHref } from "@/lib/useCountryRoute";
 
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -107,6 +108,7 @@ function Testimonial({ t }) {
 }
 
 export default function About({ initialTestimonials = [] }) {
+  const to = useCountryHref();
   const [testimonials] = useState(initialTestimonials);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -158,7 +160,7 @@ export default function About({ initialTestimonials = [] }) {
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/browse"
+                href={to("/browse")}
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-soft"
               >
                 Browse properties
@@ -213,7 +215,7 @@ export default function About({ initialTestimonials = [] }) {
                 <h3 className="mt-8 font-display text-2xl font-light text-ink">{s.title}</h3>
                 <p className="mt-2 flex-1 leading-relaxed text-ink-muted">{s.body}</p>
                 <Link
-                  href={s.href}
+                  href={to(s.href)}
                   className="mt-6 inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-ink underline-offset-4 hover:underline"
                 >
                   {s.cta}
@@ -355,7 +357,7 @@ export default function About({ initialTestimonials = [] }) {
             </div>
             <div className="flex flex-wrap gap-3 lg:justify-end">
               <Link
-                href="/browse"
+                href={to("/browse")}
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-ink transition-colors hover:bg-terracotta-50"
               >
                 Browse properties

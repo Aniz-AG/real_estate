@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { COUNTRY_SLUGS, countryPath, splitCountryPath } from '@/lib/countryRoutes';
 
 const defaultMeta = {
     title: 'VSK Estates | A Real Estate Hub',
@@ -21,6 +22,21 @@ export default function SeoHead({
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
     const path = router.asPath?.split('#')[0]?.split('?')[0] || '/';
     const url = canonical || `${baseUrl}${path}`;
+
+    // A country page (/in/browse, /ae/browse) exists once per country: tell
+    // search engines about each one. x-default is the unprefixed URL, which
+    // sends visitors to their own country. Listings belong to one country.
+    const { country: pageCountry, path: countryPage } = splitCountryPath(path);
+    const alternates =
+        pageCountry && !noIndex && !countryPage.startsWith('/property/')
+            ? [
+                  ...COUNTRY_SLUGS.map((slug) => ({
+                      hrefLang: `en-${slug.toUpperCase()}`,
+                      href: `${baseUrl}${countryPath(slug, countryPage)}`,
+                  })),
+                  { hrefLang: 'x-default', href: `${baseUrl}${countryPage}` },
+              ]
+            : [];
 
     const metaTitle = title ? `${title} | ${defaultMeta.siteName}` : defaultMeta.title;
     const metaDescription = description || defaultMeta.description;
@@ -62,6 +78,9 @@ export default function SeoHead({
             <meta name="twitter:description" content={metaDescription} />
             <meta name="twitter:image" content={metaImage} />
             <link rel="canonical" href={url} />
+            {alternates.map((a) => (
+                <link key={a.hrefLang} rel="alternate" hrefLang={a.hrefLang} href={a.href} />
+            ))}
             {noIndex && <meta name="robots" content="noindex,nofollow" />}
             <script
                 type="application/ld+json"

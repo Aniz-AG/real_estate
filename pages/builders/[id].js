@@ -6,6 +6,7 @@ import axios from "axios";
 import { AnimatePresence, motion } from "framer-motion";
 import Layout from "@/components/Layout";
 import SeoHead from "@/components/SeoHead";
+import { useCountryHref } from "@/lib/useCountryRoute";
 import { Building2, Globe, Phone, Mail, Crown, Loader2, MapPin } from "lucide-react";
 import { ListingCard } from "@/components/property/PropertyCard";
 import BuilderStorefrontSkeleton from "@/components/skeletons/BuilderStorefrontSkeleton";
@@ -13,6 +14,7 @@ import BuilderStorefrontSkeleton from "@/components/skeletons/BuilderStorefrontS
 const EASE = [0.22, 1, 0.36, 1];
 
 export default function BuilderStorefront() {
+  const to = useCountryHref();
   const router = useRouter();
   const { id } = router.query;
   const [builder, setBuilder] = useState(null);
@@ -76,7 +78,7 @@ export default function BuilderStorefront() {
           <h1 className="mt-4 font-display text-4xl font-light text-ink">Builder not found.</h1>
           <p className="mt-2 text-ink-muted">This profile may have been removed.</p>
           <Link
-            href="/new-projects"
+            href={to("/new-projects")}
             className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-sm font-semibold text-white"
           >
             See new projects
