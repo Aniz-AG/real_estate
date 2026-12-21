@@ -14,7 +14,7 @@ import WhySection from "@/components/home/WhySection";
 import { FeatureCard, ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Reveal, MaskLines, EASE, VIEWPORT, staggerParent, staggerChild } from "@/components/motion/Reveal";
 import { getLatestProperties, getPropertiesByCity } from "@/redux/slices/propertySlice";
-import { rememberCity } from "@/lib/cityPreference";
+import { useCity } from "@/lib/useCity";
 import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
 import { optimizeImage } from "@/lib/images";
 import { displayPrice, pluralize, possessionLabel, propertyHeadline, propertyLocation } from "@/lib/format";
@@ -77,11 +77,13 @@ function SectionHeading({ eyebrow, title, aside, className }) {
 export default function Home({ latestProperties = [], initialTopCities = [], reraOnListings = false, ssrCountry = DEFAULT_COUNTRY, hero = null }) {
   const to = useCountryHref();
   const dispatch = useDispatch();
-  const { properties, cityProperties, cityLoading, selectedCity, selectedCountry, countryReady } = useSelector(
+  const { properties, cityProperties, cityLoading, selectedCountry, countryReady } = useSelector(
     (state) => state.property,
   );
   // The URL (/in, /ae) decides the country, on the server and in the browser.
   const country = useCurrentCountry() || ssrCountry;
+  // The city picked in this country ("" = All cities); never the other's.
+  const { city: selectedCity, setCity } = useCity();
   // The store follows the URL a moment later (_app); fetch only once it has,
   // so nothing is fetched, or arrives late, for the other country.
   const countryInSync = countryReady && selectedCountry === country;
@@ -224,7 +226,6 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
         heroProperty={heroProperty}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        selectedCity={selectedCity}
         totalListings={totalListings}
         cityCount={topCities.length}
         reraOnListings={reraOnListings}
@@ -240,6 +241,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
           others={allLatest}
           topCities={showTopCities ? topCities : []}
           cityTotal={topCities.find((c) => c.city?.toLowerCase() === selectedCity.toLowerCase())?.count}
+          onShowAll={() => setCity("")}
         />
       ) : (
         showTopCities &&
@@ -248,7 +250,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
             topCities={topCities}
             totalListings={totalListings}
             selectedCity={selectedCity}
-            onPick={(city) => rememberCity(dispatch, city, "manual")}
+            onPick={setCity}
           />
         )
       )}
@@ -362,7 +364,7 @@ export default function Home({ latestProperties = [], initialTopCities = [], rer
 /* Hero                                                                      */
 /* ------------------------------------------------------------------------ */
 
-function Hero({ hero, heroProperty, activeTab, setActiveTab, selectedCity, totalListings, cityCount, reraOnListings, country }) {
+function Hero({ hero, heroProperty, activeTab, setActiveTab, totalListings, cityCount, reraOnListings, country }) {
   const frameRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: frameRef, offset: ["start start", "end start"] });
   // Gentle parallax: the photo drifts slower than the page (transform only).
@@ -488,7 +490,7 @@ function Hero({ hero, heroProperty, activeTab, setActiveTab, selectedCity, total
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: EASE, delay: 0.3 }}
         >
-          <HeroSearch activeTab={activeTab} selectedCity={selectedCity} country={country} />
+          <HeroSearch activeTab={activeTab} country={country} />
         </motion.div>
       </div>
     </section>
@@ -503,7 +505,7 @@ function Hero({ hero, heroProperty, activeTab, setActiveTab, selectedCity, total
 const CITY_FETCH_LIMIT = 12;
 
 // City chips link to /browse?city=…, which records the pick as a manual choice.
-function CitySection({ city, loading, listings, others, topCities, cityTotal }) {
+function CitySection({ city, loading, listings, others, topCities, cityTotal, onShowAll }) {
   const to = useCountryHref();
   const hasListings = listings.length > 0;
   const countLabel =
@@ -556,7 +558,7 @@ function CitySection({ city, loading, listings, others, topCities, cityTotal }) 
             )}
           </>
         ) : (
-          <CityEmptyState city={city} />
+          <CityEmptyState city={city} onShowAll={onShowAll} />
         )}
 
         {!loading && (

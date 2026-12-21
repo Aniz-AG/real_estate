@@ -39,7 +39,7 @@ export default function Register() {
     // The account's country is a field of its own. It starts as the visitor's
     // saved pick, else the browser's timezone guess, else the country being
     // browsed; the person can change it. Its cities fill the city list.
-    const { selectedCity, selectedCountry, activeCountries } = useSelector((state) => state.property);
+    const { cityByCountry, selectedCountry, activeCountries } = useSelector((state) => state.property);
     const [country, setCountry] = useState(selectedCountry);
     const [countryTouched, setCountryTouched] = useState(false);
     const countryInfo = resolveCountry(country);
@@ -63,15 +63,16 @@ export default function Register() {
         setCountry(normalizeCountryCode(guess) || selectedCountry);
     }, [selectedCountry, activeCountries, countryTouched]);
 
-    // Prefill the site's city (picked or detected) while it belongs to the
-    // chosen country, until the person chooses a city themselves.
+    // Prefill the city picked on the site for the chosen country, until the
+    // person chooses a city themselves.
+    const pickedCity = cityByCountry?.[country] || '';
     useEffect(() => {
-        if (cityTouched || !selectedCity || country !== selectedCountry) return;
-        const state = getStateForCity(selectedCity);
+        if (cityTouched || !pickedCity) return;
+        const state = getStateForCity(pickedCity);
         if (!state) return; // not one of the dropdown's cities
-        setFormData((prev) => (prev.city === selectedCity ? prev : { ...prev, city: selectedCity, state }));
+        setFormData((prev) => (prev.city === pickedCity ? prev : { ...prev, city: pickedCity, state }));
         // eslint-disable-next-line react-hooks/exhaustive-deps -- getStateForCity follows country
-    }, [selectedCity, selectedCountry, country, cityTouched]);
+    }, [pickedCity, cityTouched]);
 
     // Don't render if authenticated
     if (isAuthenticated) {

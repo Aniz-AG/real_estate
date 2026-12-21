@@ -7,6 +7,7 @@ import { DEFAULT_COUNTRY, resolveCountry } from "@/lib/countries";
 import { citiesFor } from "@/lib/countryCities";
 import { countryPath } from "@/lib/countryRoutes";
 import { formatMoney } from "@/lib/money";
+import { useCity } from "@/lib/useCity";
 import { cn } from "@/lib/utils";
 
 /*
@@ -117,10 +118,11 @@ function SectionToggle({ label, open, onClick }) {
   );
 }
 
-// `country`: which country's budgets and cities to offer (India unless told;
-// Phase 4 passes the visitor's country).
-export default function HeroSearch({ activeTab, selectedCity, className, country = DEFAULT_COUNTRY }) {
+// `country`: which country's budgets and cities to offer (the page's own,
+// from its URL). The search starts from the city picked in that country.
+export default function HeroSearch({ activeTab, className, country = DEFAULT_COUNTRY }) {
   const router = useRouter();
+  const { city: selectedCity, setCity, accountCity } = useCity();
   const budgetOptions = budgetOptionsFor(country);
   const countryCities = citiesFor(country);
   const quickCities = country === DEFAULT_COUNTRY ? TOP_CITIES : countryCities.slice(0, 6);
@@ -152,9 +154,10 @@ export default function HeroSearch({ activeTab, selectedCity, className, country
   const propertyTypeRef = useRef(null);
   const budgetRef = useRef(null);
 
+  // Follow the city picked for this country (navbar, city index): its chip,
+  // or none for All cities. Cities added here only shape this search.
   useEffect(() => {
-    if (!selectedCity) return;
-    setSelectedLocations((prev) => (prev.length > 0 ? prev : [selectedCity]));
+    setSelectedLocations(selectedCity ? [selectedCity] : []);
   }, [selectedCity]);
 
   const showBhkOptions = selectedPropertyTypes.some((type) => BHK_PROPERTY_TYPES.has(type));
@@ -233,7 +236,9 @@ export default function HeroSearch({ activeTab, selectedCity, className, country
     if (selectedLocations.length > 0) {
       params.set("city", selectedLocations.join(","));
     } else if (selectedCity) {
-      params.set("city", selectedCity);
+      // The picked city's chip was removed: search, and from now on show,
+      // All cities (browse would otherwise apply the picked city again).
+      setCity("");
     }
     if (selectedPropertyTypes.length > 0) params.set("type", selectedPropertyTypes.join(","));
     if (minBudget) params.set("minPrice", minBudget);
@@ -321,6 +326,19 @@ export default function HeroSearch({ activeTab, selectedCity, className, country
         <AnimatePresence>
           {showLocationDropdown && (
             <motion.div {...panelMotion} className={cn(panelClass, "w-full md:w-[460px]")}>
+              {accountCity && (
+                <div className="mb-4 border-b border-line pb-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Your city</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Chip active={selectedLocations.includes(accountCity)} onClick={() => handleAddLocation(accountCity)}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <HomeIcon className="h-3.5 w-3.5" aria-hidden />
+                        {accountCity}
+                      </span>
+                    </Chip>
+                  </div>
+                </div>
+              )}
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">Popular cities</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {quickCities.map((city) => (

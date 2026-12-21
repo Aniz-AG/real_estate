@@ -4,8 +4,8 @@ import { Provider, useDispatch, useSelector } from 'react-redux';
 import { store } from '@/redux/store';
 import { Toaster } from 'react-hot-toast';
 import { getMyProfile } from '@/redux/slices/userSlice';
-import { setSelectedCity, setSelectedCountry, setActiveCountries } from '@/redux/slices/propertySlice';
-import { canonicalCity, isKnownCity, readStoredCity, rememberCity, storeCity } from '@/lib/cityPreference';
+import { setCities, setSelectedCountry, setActiveCountries } from '@/redux/slices/propertySlice';
+import { readStoredCities } from '@/lib/cityPreference';
 import { DEFAULT_COUNTRY, normalizeCountryCode } from '@/lib/countries';
 import { splitCountryPath } from '@/lib/countryRoutes';
 import {
@@ -45,7 +45,7 @@ function AuthWrapper({ children }) {
     const { selectedCountry, countryReady, activeCountries } = useSelector((state) => state.property);
     // A country detection suggests (banner), or null.
     const [suggestedCountry, setSuggestedCountry] = useState(null);
-    const lastCountry = useRef(null);
+    const citiesLoaded = useRef(false);
     const isAuthGatedRoute = AUTH_GATED_ROUTE_PREFIXES.some(
         (prefix) => router.pathname === prefix || router.pathname.startsWith(`${prefix}/`),
     );
@@ -55,18 +55,20 @@ function AuthWrapper({ children }) {
     // cookie, else India. A URL in another country than the saved one is a
     // pick (the visitor followed a link there); the same country keeps its
     // source, so a first visit's "default" stays open to the account's
-    // country and the banner. Re-read on every navigation.
+    // country and the device's. Re-read on every navigation.
     useEffect(() => {
+        // The city picked in each country, saved in this browser, loaded once.
+        // Pages read the one for their own country (lib/useCity.js), so there
+        // is nothing to swap when the country changes.
+        if (!citiesLoaded.current) {
+            citiesLoaded.current = true;
+            dispatch(setCities(readStoredCities()));
+        }
         const fromUrl =
             splitCountryPath(window.location.pathname).country ||
             normalizeCountryCode(new URLSearchParams(window.location.search).get('country'));
         if (fromUrl && fromUrl !== readCountryPreference().country) saveCountryPreference(fromUrl, 'manual');
         const code = fromUrl || readCountryPreference().country || DEFAULT_COUNTRY;
-        // Moving between countries: show the city remembered for the new one.
-        if (lastCountry.current && lastCountry.current !== code) {
-            dispatch(setSelectedCity(readStoredCity(code).city));
-        }
-        lastCountry.current = code;
         dispatch(setSelectedCountry(code));
     }, [dispatch, router.asPath]);
 
@@ -108,12 +110,17 @@ function AuthWrapper({ children }) {
         else if (saveCountryPreference(account, 'profile')) window.location.reload();
     }, [isCheckingAuth, countryReady, activeCountries, user?._id, user?.country, selectedCountry]);
 
-    // Signed out, no pick yet: if the visitor seems to be in another active
-    // country, offer it in a banner (never a redirect). The CDN's country
-    // header first, if the host sends one, then the browser's timezone.
+    // Signed out, no country picked yet: follow the device. A first visit
+    // lands on India's pages (source "default"); if the device is in another
+    // active country, that country's version of the page opens instead. The
+    // CDN's country header first, if the host sends one, then the browser's
+    // timezone (no permission prompt). On a listing, or when the country came
+    // from an account, it is only offered in a banner. A pick by hand (the
+    // International page, a link to the other country) is never overridden.
     useEffect(() => {
         if (isCheckingAuth || !countryReady || activeCountries.length < 2) return;
-        if (user?._id || readCountryPreference().source === 'manual' || bannerDismissed()) return;
+        const pref = readCountryPreference();
+        if (user?._id || pref.source === 'manual') return;
         let cancelled = false;
         (async () => {
             let detected = null;
@@ -126,7 +133,13 @@ function AuthWrapper({ children }) {
             }
             if (!detected) detected = countryFromTimezone(activeCountries);
             if (cancelled || !detected || detected === selectedCountry) return;
-            if (activeCountries.some((c) => c.code === detected)) setSuggestedCountry(detected);
+            if (!activeCountries.some((c) => c.code === detected)) return;
+            const { country: urlCountry, path } = splitCountryPath(window.location.pathname);
+            if (pref.source === 'default' && urlCountry && !path.startsWith('/property/')) {
+                switchCountry(detected, 'default');
+                return;
+            }
+            if (!bannerDismissed()) setSuggestedCountry(detected);
         })();
         return () => {
             cancelled = true;
@@ -148,85 +161,6 @@ function AuthWrapper({ children }) {
 
         checkAuth();
     }, [dispatch]);
-
-    useEffect(() => {
-        if (isCheckingAuth || !countryReady) return;
-        if (typeof window === 'undefined') return;
-
-        // Personalise for one city of the country being browsed. Priority: a
-        // city the visitor picked by hand, then the signed-in account's city
-        // (if the account is in this country), then a saved detected city,
-        // then fresh detection from the browser's location.
-        const { city: storedCity, source } = readStoredCity(selectedCountry);
-        const accountCountry = normalizeCountryCode(user?.country) || DEFAULT_COUNTRY;
-        const profileCity = accountCountry === selectedCountry ? canonicalCity(user?.city, selectedCountry) : '';
-
-        if (profileCity && source !== 'manual') {
-            rememberCity(dispatch, profileCity, 'profile', selectedCountry);
-            return;
-        }
-        if (storedCity) {
-            dispatch(setSelectedCity(storedCity));
-            return;
-        }
-
-        // Nothing known yet: try to detect a city from the visitor's location.
-        // If that fails the city stays unset and the UI shows every city.
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-                async (position) => {
-                    try {
-                        const { latitude, longitude } = position.coords;
-                        const res = await fetch(
-                            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
-                        );
-                        const data = await res.json();
-                        // Location in another active country: suggest it (signed out,
-                        // no pick yet) and keep the city for when they switch.
-                        const located = normalizeCountryCode(data?.address?.country_code) || selectedCountry;
-                        const elsewhere = located !== selectedCountry;
-                        const detected =
-                            data?.address?.city ||
-                            data?.address?.town ||
-                            data?.address?.village ||
-                            data?.address?.county ||
-                            data?.address?.state_district;
-
-                        if (!detected) return;
-
-                        if (elsewhere) {
-                            if (isKnownCity(detected, located) && !readStoredCity(located).city) {
-                                storeCity(detected, 'geo', located);
-                            }
-                            const pref = readCountryPreference();
-                            const active = store.getState().property.activeCountries;
-                            if (
-                                !store.getState().user.user?._id &&
-                                pref.source !== 'manual' &&
-                                !bannerDismissed() &&
-                                active.some((c) => c.code === located)
-                            ) {
-                                setSuggestedCountry(located);
-                            }
-                            return;
-                        }
-                        // Don't overwrite a city picked while detection was running.
-                        if (isKnownCity(detected, selectedCountry) && !readStoredCity(selectedCountry).city) {
-                            rememberCity(dispatch, detected, 'geo', selectedCountry);
-                        }
-                    } catch (error) {
-                        // Detection is best-effort; the user can pick a city manually.
-                    }
-                },
-                () => {
-                    // Permission denied or unavailable — user can pick a city manually.
-                },
-                { timeout: 8000 },
-            );
-        }
-        // Keyed on the account's identity and city only, so unrelated profile
-        // updates (likes, photo) don't re-run detection.
-    }, [dispatch, isCheckingAuth, countryReady, selectedCountry, user?._id, user?.city, user?.country]);
 
     const current = activeCountries.find((c) => c.code === selectedCountry);
     const suggested = activeCountries.find((c) => c.code === suggestedCountry);

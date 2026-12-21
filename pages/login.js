@@ -10,7 +10,6 @@ import { sendOtp, verifyOtp } from '@/redux/slices/userSlice';
 import { Phone, Lock, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { rememberCity } from '@/lib/cityPreference';
 
 // Only same-site paths: "/property/123" yes, "//evil.com" or "https://…" no.
 const safeRedirect = (value) =>
@@ -72,10 +71,9 @@ export default function Login() {
         setIsSubmitting(true);
 
         try {
-            const signedIn = await dispatch(verifyOtp({ phone, otp })).unwrap();
-            // A fresh sign-in personalises the site for the account's city, in
-            // the account's own country (not the one being browsed).
-            if (signedIn?.city) rememberCity(dispatch, signedIn.city, 'profile', signedIn.country || 'IN');
+            // Signing in doesn't change the city on screen: the account's city
+            // is offered as "Your city" in the city list (lib/useCity.js).
+            await dispatch(verifyOtp({ phone, otp })).unwrap();
             toast.success('Login successful!');
             router.replace(safeRedirect(router.query.redirect));
         } catch (error) {

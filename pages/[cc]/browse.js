@@ -10,14 +10,15 @@ import { ProjectGridSkeleton } from "@/components/skeletons/ProjectCardSkeleton"
 import { ListingCard, ListingCardSkeleton, PropertyTags } from "@/components/property/PropertyCard";
 import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { searchProperties, setSelectedCity } from "@/redux/slices/propertySlice";
+import { searchProperties } from "@/redux/slices/propertySlice";
 import { DEFAULT_COUNTRY, normalizeCountryCode, resolveCountry } from "@/lib/countries";
 import { citiesFor } from "@/lib/countryCities";
 import { countryFromSlug, propertyPath } from "@/lib/countryRoutes";
 import { useCountryHref } from "@/lib/useCountryRoute";
 import { withCountryPage } from "@/lib/countryPage";
 import { formatMoney } from "@/lib/money";
-import { rememberCity } from "@/lib/cityPreference";
+import { belongsElsewhere, foreignCityNote } from "@/lib/cityPreference";
+import { useCity } from "@/lib/useCity";
 import { CityEmptyState, ExploreOtherCities } from "@/components/property/CityExplore";
 import Pagination from "@/components/ui/Pagination";
 import {
@@ -544,9 +545,11 @@ export default function BrowseProperty() {
   const dispatch = useDispatch();
   // The URL's /in or /ae (Phase 4c) scopes the search, budgets and cities.
   // Listings still format in their own country.
-  const { properties, loading, selectedCity, hasMore, total, selectedCountry, countryReady } = useSelector(
+  const { properties, loading, hasMore, total, selectedCountry, countryReady } = useSelector(
     (state) => state.property,
   );
+  // The city picked in this page's country ("" = All cities).
+  const { city: selectedCity, setCity } = useCity();
   const urlCountry = countryFromSlug(router.query.cc) || normalizeCountryCode(router.query.country);
   const to = useCountryHref();
   const country = urlCountry || (countryReady ? selectedCountry : DEFAULT_COUNTRY);
@@ -746,17 +749,24 @@ export default function BrowseProperty() {
     }
     urlPageRef.current = urlPage;
 
-    // The remembered city only applies inside its own country (Phase 4 keeps
-    // one per country).
-    const rememberedCity =
-      country === DEFAULT_COUNTRY || countryCities.some((c) => c.name === selectedCity) ? selectedCity : "";
-    const cityFromQuery = query.city || rememberedCity || "";
-    const cityListFromQuery = cityFromQuery
-      ? cityFromQuery
-          .split(",")
-          .map((c) => c.trim())
-          .filter(Boolean)
-      : [];
+    // ?city= decides; without it, the city picked in this country (kept per
+    // country, so never the other's). A city of the other country in a link
+    // (/in/browse?city=Dubai) is dropped with a note, so the page shows this
+    // country's listings instead of nothing.
+    const askedCities =
+      typeof query.city === "string"
+        ? query.city
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean)
+        : [];
+    const foreignCities = askedCities.filter((c) => belongsElsewhere(c, country));
+    if (foreignCities.length > 0) toast(foreignCityNote(foreignCities[0], country), { id: "foreign-city" });
+    const cityListFromQuery = query.city
+      ? askedCities.filter((c) => !foreignCities.includes(c))
+      : selectedCity
+        ? [selectedCity]
+        : [];
 
     const newFilters = {
       cities: cityListFromQuery,
@@ -791,12 +801,12 @@ export default function BrowseProperty() {
     const localityName = typeof query.locality === "string" ? query.locality.trim() : "";
     setLocality(localityName && cityListFromQuery.length === 1 ? { name: localityName, city: cityListFromQuery[0] } : null);
 
-    // A city in the URL is an explicit choice: persist it, so the app-level
-    // restore of a saved or account city can't override the link that was opened.
-    if (query.city && cityListFromQuery[0]) {
-      rememberCity(dispatch, cityListFromQuery[0], "manual");
-    } else if (cityListFromQuery.length > 0 && cityListFromQuery[0] !== selectedCity) {
-      dispatch(setSelectedCity(cityListFromQuery[0]));
+    // A city in the URL (a search, a city link) becomes the picked city for
+    // this country, so the navbar agrees with the results. Noted as already
+    // applied, so the effect that follows the picked city doesn't narrow a
+    // multi-city search down to that one city.
+    if (query.city && cityListFromQuery[0] && cityListFromQuery[0] !== selectedCity) {
+      prevSelectedCityRef.current = setCity(cityListFromQuery[0]) ?? selectedCity;
     }
 
     // Mark that we need to trigger search after state updates
@@ -822,15 +832,13 @@ export default function BrowseProperty() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [filters]);
 
-  // Listen for selectedCity changes from Redux (header dropdown)
+  // Follow the picked city when it changes elsewhere (navbar, "Your city",
+  // "Show all cities"): that city, or every city of this country.
   useEffect(() => {
-    if (selectedCity && selectedCity !== prevSelectedCityRef.current) {
-      prevSelectedCityRef.current = selectedCity;
-      // Only a city of the country being browsed (see rememberedCity above).
-      const inCountry = country === DEFAULT_COUNTRY || countryCities.some((c) => c.name === selectedCity);
-      if (inCountry) setFilters((prev) => ({ ...prev, cities: [selectedCity] }));
-    }
-    // Keyed on the city only: a change of country reloads the page's query instead.
+    if (selectedCity === prevSelectedCityRef.current) return;
+    prevSelectedCityRef.current = selectedCity;
+    setFilters((prev) => ({ ...prev, cities: selectedCity ? [selectedCity] : [] }));
+    // Keyed on the city only: it is already this page's country's city.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effect is intentionally keyed on a subset of deps
   }, [selectedCity]);
 

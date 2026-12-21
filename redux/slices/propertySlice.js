@@ -95,7 +95,10 @@ const propertySlice = createSlice({
     initialState: {
         properties: [],
         cityProperties: [],
-        selectedCity: '', // '' = no city chosen/detected yet
+        // The city picked in each country: { IN: 'Pune', AE: '' }. '' or a
+        // missing key = All cities. Pages read the one for their URL country
+        // (lib/useCity.js), so one country never shows the other's city.
+        cityByCountry: {},
         // The country being browsed (lib/countryPreference.js). Until _app has
         // read the cookie, countryReady is false and country-scoped pages wait.
         selectedCountry: DEFAULT_COUNTRY,
@@ -115,8 +118,14 @@ const propertySlice = createSlice({
         clearCurrentProperty: (state) => {
             state.currentProperty = null;
         },
-        setSelectedCity: (state, action) => {
-            state.selectedCity = action.payload;
+        // { country, city }: one country's pick ('' clears it).
+        setCityFor: (state, action) => {
+            const { country, city } = action.payload || {};
+            if (country) state.cityByCountry[country] = city || '';
+        },
+        // Every country's pick at once (loaded from the browser on start).
+        setCities: (state, action) => {
+            state.cityByCountry = { ...(action.payload || {}) };
         },
         setSelectedCountry: (state, action) => {
             state.selectedCountry = action.payload;
@@ -184,5 +193,5 @@ const propertySlice = createSlice({
     },
 });
 
-export const { clearCurrentProperty, setSelectedCity, setSelectedCountry, setActiveCountries } = propertySlice.actions;
+export const { clearCurrentProperty, setCityFor, setCities, setSelectedCountry, setActiveCountries } = propertySlice.actions;
 export default propertySlice.reducer;

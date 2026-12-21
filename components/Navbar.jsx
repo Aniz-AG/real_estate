@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AnimatePresence, motion } from "framer-motion";
@@ -13,9 +13,13 @@ import {
   ArrowUpRight,
   Ruler,
   Globe2,
+  Home,
+  X,
 } from "lucide-react";
 import { TOP_CITIES } from "@/redux/slices/propertySlice";
-import { rememberCity } from "@/lib/cityPreference";
+import toast from "react-hot-toast";
+import { useCity } from "@/lib/useCity";
+import { foreignCityNote } from "@/lib/cityPreference";
 import { citiesFor, communitiesFor, communityHref, UAE_CITIES } from "@/lib/countryCities";
 import { countryPlace, resolveCountry } from "@/lib/countries";
 import { splitCountryPath } from "@/lib/countryRoutes";
@@ -94,9 +98,11 @@ const isActivePath = (pathname, href) =>
 
 const Navbar = () => {
   const router = useRouter();
-  const dispatch = useDispatch();
   const { user, isAuthenticated } = useSelector((state) => state.user);
-  const { selectedCity, selectedCountry, activeCountries } = useSelector((state) => state.property);
+  const { activeCountries } = useSelector((state) => state.property);
+  // The page's own country (from its URL) and the city picked in it: /in
+  // only ever shows Indian cities, /ae only UAE ones.
+  const { country: selectedCountry, city: selectedCity, setCity, accountCity } = useCity();
   const countryCities = citiesFor(selectedCountry);
   const topCities = selectedCountry === "AE" ? UAE_CITIES.slice(0, 4) : TOP_CITIES;
   const communities = communitiesFor(selectedCountry);
@@ -154,8 +160,9 @@ const Navbar = () => {
   };
 
   const handleCityChange = (cityName) => {
-    // A deliberate choice: neither detection nor the account's city overrides it.
-    rememberCity(dispatch, cityName, "manual");
+    // Remembered for this country only; "" goes back to All cities. Another
+    // country's city (typed by hand) is refused with a pointer to switch.
+    if (setCity(cityName) === null) toast(foreignCityNote(cityName, selectedCountry));
     setActiveDropdown(null);
     setCitySearch("");
   };
@@ -197,7 +204,7 @@ const Navbar = () => {
 
   // A community is a city plus a locality; the city becomes the visitor's city.
   const pickCommunity = (community) => {
-    rememberCity(dispatch, community.city, "manual");
+    setCity(community.city);
     setActiveDropdown(null);
     setIsMobileMenuOpen(false);
     setCitySearch("");
@@ -220,6 +227,40 @@ const Navbar = () => {
   // The page without its country prefix: /ae/browse?x → /browse.
   const pathname = splitCountryPath(router.asPath.split(/[?#]/)[0]).path;
   const close = () => setActiveDropdown(null);
+
+  // "Your city" (signed in, on the account's own country) and the way back
+  // to All cities, above the city lists.
+  const renderQuickPicks = () =>
+    accountCity || selectedCity ? (
+      <div className="mt-3 flex flex-wrap gap-2">
+        {accountCity && (
+          <button
+            type="button"
+            onClick={() => handleCityChange(accountCity)}
+            aria-pressed={selectedCity === accountCity}
+            className={cn(
+              "inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
+              selectedCity === accountCity
+                ? "border-ink bg-ink text-white"
+                : "border-line bg-white text-ink hover:border-ink/40",
+            )}
+          >
+            <Home className="h-3.5 w-3.5" aria-hidden />
+            Your city: {accountCity}
+          </button>
+        )}
+        {selectedCity && (
+          <button
+            type="button"
+            onClick={() => handleCityChange("")}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-line bg-white px-3 text-sm text-ink-soft transition-colors hover:border-ink/40 hover:text-ink"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+            Show all cities
+          </button>
+        )}
+      </div>
+    ) : null;
 
   // Called as a function (not <CityList/>) so the search input keeps focus across renders.
   const renderCityList = ({ compact = false } = {}) => (
@@ -260,6 +301,7 @@ const Navbar = () => {
         </button>
       )}
       {cityLoading && <p className="mt-2 text-xs text-ink-muted">Searching…</p>}
+      {!normalizedCitySearch && renderQuickPicks()}
 
       {!normalizedCitySearch && (
         <div className="mt-5">
@@ -637,6 +679,7 @@ const Navbar = () => {
                     Use “{citySearch.trim()}”
                   </button>
                 )}
+                {citySearch.trim().length === 0 && renderQuickPicks()}
                 <div className="mt-3 flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
                   {(citySearch.trim().length > 0 ? cityResults : topCities.slice(0, 8)).map((city, i) => (
                     <button

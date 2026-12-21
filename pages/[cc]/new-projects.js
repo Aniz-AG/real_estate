@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { useCity } from "@/lib/useCity";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Building2 } from "lucide-react";
@@ -13,7 +14,9 @@ import { withCountryPage } from "@/lib/countryPage";
 const EASE = [0.22, 1, 0.36, 1];
 
 export default function NewProjects() {
-  const { selectedCity, selectedCountry, countryReady } = useSelector((state) => state.property);
+  const { selectedCountry, countryReady } = useSelector((state) => state.property);
+  // The city picked in this page's country ("" = All cities).
+  const { city: selectedCity } = useCity();
   // The URL's country (/in, /ae). The remembered city is per country, so wait
   // until the store has caught up with it.
   const country = useCurrentCountry();
